@@ -537,3 +537,12 @@ Running log, appended as the session goes. Machine: Windows 11, AMD Radeon 8060S
 - Same day, with consent: releasing the backing of a 4 GiB block (96 GB, no page file) gave the commit back and the data stayed correct for 80 s of use; allocations under 4 GiB have no user-space backing. Not yet tried at model scale **[V]**.
 - Same day, with consent: `scripts/windows/probes/released_backing.py`. **3.18bpw serves at 128K on 96 GB with no page file**, 15.6-16.3 tok/s decode, replies identical to the unreleased run, 47.9 GiB of weights unchanged, no events. Commit headroom ends at 1.3 GiB (server host memory). Experimental. Details in S6-11 **[V]**.
 - Same day: host memory growth traced (pinned checkpoints kept by `stash_midchunk`, a bug; 4 GiB checkpoint cache; mimalloc retention). Fixed and capped; soak free commit stays 3.3-5.4 GiB; weights and replies unchanged. Details in S6-11 **[V]**.
+
+## 2026-12-04 (evening): drafting assessed on 3.18bpw and 4.05bpw without a page file
+
+- 96 GB dedicated, released-backing launcher, ctx 131072, 8-bit KV. 3.18: off 15.7-16.5 tok/s; `mix` prose / chat / code about 20.8 / 23.4 / 29.9; 4.05: off 19.3, `mix` 27.0 / 30.7 / 38.7 **[V]**. Drafting works on K3/K7; acceptance 70 % against 73 %.
+- The gap to 4.05 comes from the 8 unfused K3.5 layers (about 2.0 ms per call at one row against 0.35 ms) **[V timings, I attribution]**. Fusing them is now the first kernel item.
+- Lookup without the drafter: 4-15 % slower than off on the benchmark prompts, 2.7x on a code rewrite **[V]**.
+- Prefill on 4.05 is 852-927 tok/s against 1027-1124 on 2026-11-18; cause not separated **[?]**.
+- Pitfall: Steam installed and downloading beside the server took free commit down to 0.8 GiB (event 2004) and spoiled a baseline, which was rerun **[V]**.
+- Details and tables: [S6-11](sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md). Not run: fused-off comparison (B), 16-bit KV (E), long prompts with drafting, a soak with drafting, `tests/`.

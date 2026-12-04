@@ -2,7 +2,7 @@
 
 - Status: active
 - Depends: S1-04
-- Risk: MEDIUM: the 1.9.3+44 build with the new K3/K7 fused kernel has never run in dedicated GPU memory mode; drafting has never loaded with it; there is no page file today.
+- Risk: MEDIUM: serving without a page file relies on the experimental released-backing launcher; the next kernel work (K3.5) is new GPU code.
 
 Sprint: [Sprint 6: ship it and scale](README.md) · ID S6-11 · priority order 11 (written 2026-12-04, next to run)
 
@@ -10,7 +10,34 @@ Sprint: [Sprint 6: ship it and scale](README.md) · ID S6-11 · priority order 1
 
 ## Current state (end of 2026-12-04)
 
-3.18bpw serves at 128K on **96 GB with no page file** through the released-backing launcher (experimental); see "serves at 128K" and "host memory growth" below for the checks and the start command. The 32 GB split under "Before the restart" was **not run**. Runs A to F are not done as planned; drafting is on hold by the user's decision.
+3.18bpw serves at 128K on **96 GB with no page file** through the released-backing launcher (experimental); see "serves at 128K" and "host memory growth" below for the checks and the start command. The 32 GB split under "Before the restart" was **not run**. Later the same day drafting was assessed in this mode (runs A, C, D, F, see "drafting and the gap to 4.05bpw" below): drafting works on 3.18bpw, and the speed gap to 4.05bpw is explained by the 8 unfused K3.5 layers. B and E not run.
+
+## Resume here (paused by the user after the evening runs of 2026-12-04)
+
+**Where it stands.** 3.18bpw serves at 128K with `mix` drafting on 96 GB without a page file. It is slower than 4.05bpw because layers 0-3 and 44-47 (K3.5 routed, K7 shared) are not fused. No server was left running.
+
+**Next piece of work: a fused path for the K3.5 layers.** Proposed to the user, not started. Entry points, read 2026-12-04 at `89d21f6`:
+
+| What | Where |
+|---|---|
+| The refusal of fractional K | `exllamav3/modules/moe_fused.py`, `why_not()`, and the integer assert in `__init__` |
+| How K is derived (`trellis.shape[-1] / 16`, half-integer stays a float, no `BC_LinearEXL3`) | `exllamav3/modules/quant/exl3.py`, about lines 412-440 |
+| Shapes and word extraction (`QwenK3S7`, `k7_words`; `static_assert` limits routed K to 2..6) | `exllamav3/exllamav3_ext/quant/exl3_moe_fused_idx.h` |
+| Tiles and instantiations | `exl3_moe_fused.cu`, `exl3_moe_fused9.cu`, `exl3_moe_fused7_mv.cuh`, same folder |
+| The pattern to copy for a new width | commit `6caa3cc` (K7), which edited only `.cu`, `.cuh`, `.h` and `moe_fused.py` |
+| Checks to repeat | `tests/moe_fused/` (CPU proofs and synthetic GPU tests); the check table in the [3.18 report](../../../benchmarks/qwen38-flash-next-3.18bpw-20261204.md) |
+
+The K3.5 trellis layout and the kernel that decodes it on the unfused path were not read **[?]**. Order: CPU proof of the decoder, single tile on the GPU, real layers 0 and 44 fused against unfused, then the full model.
+
+**Single-layer timing** (no server running; the script and the log it takes its environment from are in `logs/`, not in git; run from Git Bash, this PowerShell form not run):
+
+```powershell
+$env:PACK='C:/models/flash-next-3p18'; $env:TIME_ROWS='1,3,4,5,8'; $env:PYTHONPATH="$PWD"; $env:EXL3_ROCM_SDK="$PWD\.venv-win\Lib\site-packages\_rocm_sdk_devel"; .\.venv-win\Scripts\python.exe -X utf8 -u logs\k7-checks\layer_ab.py 0 3 20 44
+```
+
+**Serving with drafting:** the start command under "3.18bpw serves at 128K" below, with `--draft-policy mix` in place of `off`. Before it: 96 GB dedicated, sleep and hibernation off, other sizeable programs closed (free commit about 14 GiB or more once the arena is ready, as in these runs). The server never exits by itself; stop both of its `python.exe` processes (the venv launcher and its child).
+
+**Other open points:** run B (fused off) and run E (16-bit KV); a prompt of 30K tokens or more and a soak with drafting; why 4.05bpw prefill and `mix` decode are below the 2026-11-18 figures; a second alternation of the two packs; `tests/` and a Linux build for the K3/K7 commit; the daily setting and whether to keep `flash-next-4p05` (user's decision).
 
 ## Goal
 
@@ -121,6 +148,48 @@ With the launcher's defaults, fresh start, 20 blocks (80 GiB): a soak of 30 new 
 
 **Costs and open points:** prefill on the ~2.7K benchmark prompt was 778-792 tok/s against 821-900 earlier the same day, decode 15.4-16.3; cause not separated **[?]**. Prefix reuse from saved checkpoints returns correct answers (two resumes of 8192 tokens, repeat identical), but a prompt branching at about 4.5K tokens after other traffic was recomputed from zero; whether the 4 GiB cache would have kept it was not compared **[?]**. Longer runs than these were not made.
 
+## 2026-12-04, evening: drafting and the gap to 4.05bpw (96 GB, no page file, released backing)
+
+All **[V]** unless marked. Repository `89d21f6` (stock runtime, 20 blocks, launcher defaults), ctx 131072, 8-bit KV, no vision, thinking off, mains power, Steam and Edge closed. `tools/bench.py` (3 reps, 256 tokens, corpus `doc/knobs.md`), two passes per start. "Rewrite" is one extra request: reprint a 40-line function from the prompt with one variable renamed (755 tokens, greedy, sent twice). Logs: `logs/s6-11/draft/` (gitignored).
+
+| Run (in time order) | Prefill pass 1 / 2, tok/s | Decode pass 2, prose / chat / code | Rewrite tok/s | Start-up |
+|---|---|---|---|---|
+| A2: 3.18, off | 876 / 827 | 16.5 / 16.4 / 16.0 | 15.9, 15.7 | 31 s |
+| C1: 3.18, `mix` | 769 / 747 | 20.9 / 23.5 / 30.2 | 40.6, 40.9 | 129 s |
+| D1: 3.18, off + `QWSPEC_PLAIN_LOOKUP=2,7,1` | 785 / 765 | 14.4 / 14.0 / 15.1 | 42.9, 43.1 | 31 s |
+| F: 4.05, off | 893 / 852 | 19.2 / 19.3 / 19.3 | 19.0, 18.9 | 63 s |
+| F: 4.05, `mix` | 913 / 927 | 27.0 / 30.7 / 38.7 | 55.3, 55.5 | 128 s |
+| A3: 3.18, off, repeat | 783 / 769 | 15.7 / 15.7 / 15.7 | 15.6, 15.7 | 31 s |
+| C2: 3.18, `mix`, repeat | 740 / 742 | 20.6 / 23.3 / 29.5 | 40.6, 40.9 | 39 s |
+
+- **Drafting works on 3.18** (the MTP layer runs fused on K3/K7): `mix` against off gives about +30 % prose, +45 % chat, +85 % code, 2.6x on the rewrite. 4.05 on the same day: +40 %, +59 %, +100 %, 2.9x.
+- **Acceptance is about the same:** 3.18 1476 of 2115 draft tokens per benchmark pass (70 %), 4.05 1526 of 2085 (73 %) (`/metrics`).
+- **3.18 is slower than 4.05:** about 17 % without drafting, 22-24 % with `mix` on the benchmark prompts, 26 % on the rewrite.
+- **Start-up with a drafter:** the first `mix` start spends the 90 s `warm_dense_gemm` tune budget (92.5 s for 3.18, 94 s for 4.05); the second 3.18 `mix` start took 7.1 s there.
+- **Lookup without the drafter** (`2,7,1`): 4-15 % slower than off on the benchmark prompts (126 of 1049 draft tokens accepted, 12 %), 2.7x on the rewrite, where it also beat `mix`.
+- **Prefill:** run-to-run spread for 3.18 off (769-876) covers the `mix` figures; a prefill cost of drafting is not established **[?]**.
+- **Replies:** `moe_ab.py`, six greedy prompts. 3.18 `mix` against off: 3 identical; `mix` repeated: 6 identical; lookup against off: 5; 4.05 `mix` against off: 4. The openings of the differing replies that were read are wording variants with correct content. Plain-against-speculative differences are already tracked in [S6-10](10-plain-vs-speculative-exactness.md).
+- **Against 4.05 on 2026-11-18** (1.8.26, page file, 16-bit KV): off 19.2-19.3 against 19.9; `mix` 27.0 / 30.7 / 38.7 against 29.7 / 32.3 / 41.1 (-5 to -9 %); prefill 852-927 against 1027-1124 (pass 2). Build, memory mode and KV width all changed, cause not separated **[?]**.
+- **Safety:** no events 4101, 1001, 41 or 2004 during these runs. Free commit while serving: 5.2-8.1 GiB (3.18), 3.6-8.2 GiB (4.05).
+- **A first baseline was discarded:** Edge and then Steam (install and download) were started during it. Free commit fell to 0.8 GiB, Windows logged a low virtual memory event (2004, 17:42) and decode fell to 12.6-14.9. Run nothing sizeable beside the server in this mode.
+
+### Where the time goes
+
+Single MoE layers, one call at a time with a sync, stock runtime, no arena (`logs/k7-checks/layer_ab.py` with `TIME_ROWS`):
+
+| Layer, ms per call | 1 row | 3 | 4 | 5 | 8 |
+|---|---|---|---|---|---|
+| 3.18 K3.5 (layers 0, 3, 44; unfused) | 1.96-2.01 | 3.58-3.67 | 4.28-4.33 | 5.03-5.07 | 6.90-7.01 |
+| 3.18 K3 (layer 20; fused) | 0.30 | 0.68 | 0.87 | 1.22 | 1.61 |
+| 4.05 (layers 0, 3, 20, 44; fused) | 0.34-0.35 | 0.65-0.77 | 0.95-1.00 | 1.33-1.39 | 1.79-1.99 |
+
+**[I]** (8 K3.5 layers and 40 K3 layers, each class taken as equal to the layers timed):
+
+- Without drafting the layers predict 3.18 about 11 ms per token slower than 4.05; observed 62.5 against 51.9 ms.
+- A `mix` round verifies about 3.5 rows. The layers predict 20-23 ms more per round at 3-4 rows; observed about 111 against 91 ms (decode time over rounds from `/metrics`).
+- So the 8 unfused K3.5 layers account for the gap. Fused at about the 4.05 cost they would give roughly 20 tok/s without drafting and about 30 % more with `mix`, which is about 4.05 speed.
+- The fused K3/K7 layer timed (20) is not slower than the 4.05 layers at any row count, including 5 and 8 rows, where K3/K7 splits into calls of at most 4 **[V]**.
+
 ## Steps
 
 ### 0. Verify the machine
@@ -188,8 +257,10 @@ For the headline comparison alternate the two packs once more (A, F, A, F): sing
 
 ### 3. Kernel work (after the runs, no restart needed)
 
+Order after the evening runs: item 2 first (it accounts for the whole gap to 4.05, measured above); item 1 has no measured need.
+
 1. **Wide launches (5-8 rows) for K3/K7.** Add `XW(mf::QwenK3S7) XW(mf::SmallK3S7)` in `exl3_moe_fused9.cu`; let `_wide_ok()` in `exllamav3/modules/moe_fused.py` accept this shape (today it takes K up to 5, or the K6/K8 opt-in); add `k3s7` to `tests/moe_fused/moe8_synth.py` and require wide = split = single rows, bit for bit. Risk: register spills at 8 rows with K7 **[?]**. Then repeat C and D. Do this only if C or D shows drafting is worth it.
-2. **K3.5 layers (0-3, 44-47).** Needs a mixed-width tile decoder and shape; expected about 3 ms per token **[I]**. Check on single layers with `logs\k7-checks\layer_ab.py` before any full-model run.
+2. **K3.5 layers (0-3, 44-47).** Needs a mixed-width tile decoder and shape; expected about 13 ms per token without drafting and about 25 ms per `mix` round **[I from the layer timings above; replaces the earlier 3 ms]**. Check on single layers with `logs\k7-checks\layer_ab.py` before any full-model run.
 
 ## Done when
 
@@ -210,12 +281,12 @@ The Evidence table is filled for A to F, one daily setting is named (pack, GPU m
 
 | Run | Decode prose / chat / code | Prefill | Start-up | Notes |
 |---|---|---|---|---|
-| A | | | | |
-| B | | | | |
-| C | | | | |
-| D | | | | |
-| E | | | | |
-| F | | | | |
+| A | 16.5 / 16.4 / 16.0; repeat 15.7 | 827; repeat 769 | 31 s | evening table above; no prompt of 30K or more in these runs |
+| B | | | | not run |
+| C | 20.9 / 23.5 / 30.2; repeat 20.6 / 23.3 / 29.5 | 747; repeat 742 | 129 s, repeat 39 s | MTP layer fused |
+| D | 14.4 / 14.0 / 15.1 | 765 | 31 s | rewrite 43 tok/s |
+| E | | | | not run |
+| F | off 19.2 / 19.3 / 19.3; `mix` 27.0 / 30.7 / 38.7 | 852; `mix` 927 | 63 s; 128 s | one start each, not alternated twice; 16-bit KV not run |
 
 ## Links
 

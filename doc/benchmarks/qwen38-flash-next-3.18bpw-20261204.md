@@ -120,8 +120,21 @@ Too few runs to compare the two paths; the unfused path fails too, so the cause 
 
 Correct: 120 km/h in m/s, 347 x 29, four capitals, an iterative Fibonacci function, a planted passphrase and one default value in a 23.5K-token document. Wrong: one terse no-thinking reply to "180 km in 1.5 hours, speed in m/s" said 40; the same question with thinking on said 33.33. No quality benchmark was run.
 
+## Drafting, and why 3.18 trails 4.05 (evening, 96 GB dedicated, released backing)
+
+Method, run table, layer timings and caveats: [S6-11](../windows/sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md). Both packs, ctx 131072, 8-bit KV, same build, medians of 3, second pass **[V]**:
+
+| Pack | Drafting | Decode prose / chat / code, tok/s |
+|---|---|---|
+| 3.18 | off (two starts) | 16.5 / 16.4 / 16.0 and 15.7 / 15.7 / 15.7 |
+| 3.18 | `mix` (two starts) | 20.9 / 23.5 / 30.2 and 20.6 / 23.3 / 29.5 |
+| 4.05 | off | 19.2 / 19.3 / 19.3 |
+| 4.05 | `mix` | 27.0 / 30.7 / 38.7 |
+
+The 8 unfused K3.5 layers cost about 2.0 ms per call at one row against 0.35 ms for a fused 4.05 layer, and account for the gap with and without drafting **[I from layer timings]**. This supersedes the "about 3 ms per token" estimate above.
+
 ## Parked
 
-A fixed 64 GB GPU carve-out for 128K with `mix` drafting (needs a reboot): see [deferred.md](../windows/deferred.md).
+The fixed 64 GB carve-out planned earlier in the day cannot load the pack without a page file. `mix` drafting at 128K ran on 96 GB with released backing (section above). Next steps: [S6-11, "Resume here"](../windows/sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).
 
 Logs (gitignored): `logs/serve-flash-next-3p18-*.log`, `logs/bench-flashnext-3p18-*.md`. The throwaway check scripts and their outputs are in `logs/k7-checks/` (not committed).

@@ -526,3 +526,14 @@ Running log, appended as the session goes. Machine: Windows 11, AMD Radeon 8060S
 - Correction to the entry above: dynamic mode is not reliable with this pack. The context was lost during serving at 32K and 8K, fused and unfused (3 to 19 requests) **[V]**. The 64 GB change is parked by the user ([deferred.md](deferred.md)).
 - Pitfalls: a first version of my CPU oracle wrapped `fshift` at 32 bits (it is a 64-bit shift); a first 4.05bpw control silently reloaded 3.18bpw (caught by identical digits); a GPU test started within seconds of a crash fails at its first allocation, wait about a minute.
 - Not done: `tests/` (no pytest in the venv), Linux build, drafting with the new shape, quality measurement.
+
+## 2026-12-04 (after the restart): 64 GB carve-out without a page file cannot load 3.18bpw
+
+- 64 GiB dedicated, 63.6 GiB visible to Windows, no page file, runtime total 87.87 GiB **[V]**.
+- Server start failed at 44.1 GiB allocated. A sweep shows each GPU allocation charges system commit 1:1; it stops at 47 GiB held when commit runs out, with RAM and GPU memory still free **[V]**.
+- The user decided against a page file. Next: 32 GB carve-out (commit limit about 95.6 GiB, about 25 GiB of the pack in shared memory, untested **[?]**); see [S6-11](sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).
+- Same day, restart into 96 GB, still no page file: commit limit 31.65 GiB, GPU allocation stops at 18 GiB, and `hipMalloc`, fine-grained, managed and pinned host calls all charge commit **[V]**. Next remains the 32 GB carve-out.
+- Same day: earlier working setups all had a large page file; D3D12 and llama.cpp Vulkan hit the same commit wall; the commit shows up as never-resident private write-combined regions in the process. A release trick is a candidate, not tried. Details in S6-11 **[V]**.
+- Same day, with consent: releasing the backing of a 4 GiB block (96 GB, no page file) gave the commit back and the data stayed correct for 80 s of use; allocations under 4 GiB have no user-space backing. Not yet tried at model scale **[V]**.
+- Same day, with consent: `scripts/windows/probes/released_backing.py`. **3.18bpw serves at 128K on 96 GB with no page file**, 15.6-16.3 tok/s decode, replies identical to the unreleased run, 47.9 GiB of weights unchanged, no events. Commit headroom ends at 1.3 GiB (server host memory). Experimental. Details in S6-11 **[V]**.
+- Same day: host memory growth traced (pinned checkpoints kept by `stash_midchunk`, a bug; 4 GiB checkpoint cache; mimalloc retention). Fixed and capped; soak free commit stays 3.3-5.4 GiB; weights and replies unchanged. Details in S6-11 **[V]**.

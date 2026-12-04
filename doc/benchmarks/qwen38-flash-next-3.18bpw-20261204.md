@@ -88,7 +88,20 @@ Speed **[V]**, one layer call alone, wall time with a sync after each call:
 
 Whole model, decode, drafting off: **12.4-13.4 tok/s unfused, 16.0-16.3 tok/s fused** (8 replies of 256 tokens at ctx 8192; one at 32K gave 16.1). The unfused figures are from the 32K benchmark and three replies at 8K. Prefill does not use this path.
 
-Still below the 19.9 tok/s of 4.05 bpw, which was measured in another memory mode on an older build. Known differences: 8 layers still unfused (about 3 ms per token, from the layer timing **[I]**); this pack spends **more** bits than 4.05 on attention and the shared expert (K7 against K6); shared against dedicated memory **[?]**. The 8-bit against 16-bit KV cache was not compared **[?]**.
+Still below the 19.9 tok/s of 4.05 bpw, which was measured in another memory mode on an older build. Known differences: 8 layers still unfused (about 3 ms per token, from the layer timing **[I]**); shared against dedicated memory **[?]**. The 8-bit against 16-bit KV cache was not compared **[?]**.
+
+## Attention projections: K7 costs about the same as K6
+
+This pack spends more bits than 4.05 on attention (K7 against K6). Timed on single layers at 1 row, each call synced **[V]**: linear-attention layer 4, three projections, 0.53 ms (4.05: 0.55); full-attention layer 7, five projections, 0.68 ms (4.05: 0.66; its indexer projection is K4 there). So the wider attention weights do not explain the gap. This corrects an earlier version of this report that listed them as a known difference.
+
+## GPU memory to assign (fixed carve-out)
+
+Loaded size at ctx 131072, 8-bit KV, MTP drafter, before warm-up and working buffers:
+
+| Pack | Loaded | Assign | Windows keeps |
+|---|---|---|---|
+| 3.18 bpw | 54.3 GiB reserved **[V, dynamic mode]** | 64 GB (not yet tested **[?]**) | about 63 GiB |
+| 4.05 bpw | about 67 GiB **[I: 3.18 figure plus 12.8 GiB more weights]**, about 1.5 GiB more with the 16-bit KV cache | 96 GB (ran there on 2026-11-18 **[V]**) | about 31 GiB |
 
 ## Stability in dynamic mode
 

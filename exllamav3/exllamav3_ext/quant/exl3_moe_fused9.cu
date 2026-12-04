@@ -148,6 +148,7 @@ void mf9_half(at::Tensor& x, const at::Tensor& fn, const at::Tensor& fn_scale, c
     }
     X9D(mf::QwenK4S6) X9D(mf::QwenK5S6) X9D(mf::SmallK4S6) X9D(mf::SmallK5S6)
     X9D(mf::SmallK3S4) X9D(mf::SmallK3S5) X9D(mf::SmallK4S4) X9D(mf::SmallK4S5)
+    X9D(mf::QwenK3S7) X9D(mf::SmallK3S7)
 #undef X9D
     TORCH_CHECK(false, "mf9: shape not instantiated");
 }

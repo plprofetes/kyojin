@@ -114,6 +114,10 @@ class FusedMoEHalf:
             return "experts are not one linear each"
         if any(getattr(getattr(m, "inner", None), "K", None) is None for m in (mlp.gates[0], mlp.ups[0], mlp.downs[0])):
             return "experts are not EXL3 trellis linears (e.g. GGUF ForeignLinear experts)"
+        sh_ = mlp.shared_experts
+        ks_ = [m.inner.K for m in (mlp.gates[0], mlp.ups[0], mlp.downs[0], sh_.gates[0], sh_.ups[0], sh_.downs[0])]
+        if any(k != int(round(k)) for k in ks_):
+            return "fractional K (self-calibrated pack, e.g. K2.5): the fused half-layer needs integer K"
         return _k6s8_support_reason(mlp)
 
     def __init__(self, block):

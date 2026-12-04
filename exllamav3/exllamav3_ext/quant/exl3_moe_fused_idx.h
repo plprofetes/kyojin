@@ -57,6 +57,9 @@ struct QwenK4S6 { static constexpr int D = 2560, H = 4, LR = 320, NEXP = 512, TO
 struct QwenK5S6 { static constexpr int D = 2560, H = 4, LR = 320, NEXP = 512, TOPK = 10, INTER = 640, RB = 5, SB = 6; };
 struct SmallK4S6 { static constexpr int D = 256, H = 4, LR = 32, NEXP = 64, TOPK = 4, INTER = 128, RB = 4, SB = 6; };
 struct SmallK5S6 { static constexpr int D = 256, H = 4, LR = 32, NEXP = 64, TOPK = 4, INTER = 128, RB = 5, SB = 6; };
+// K3 routed experts with a K7 shared expert (the 3.x bpw Flash-Next packs), and a small twin
+struct QwenK3S7 { static constexpr int D = 2560, H = 4, LR = 320, NEXP = 512, TOPK = 10, INTER = 640, RB = 3, SB = 7; };
+struct SmallK3S7 { static constexpr int D = 256, H = 4, LR = 32, NEXP = 64, TOPK = 4, INTER = 128, RB = 3, SB = 7; };
 
 template <class S>
 struct Dm
@@ -89,7 +92,7 @@ struct Dm
     static_assert(TOPK >= 1 && TOPK <= 15, "combine uses wave <= TOPK, 16 waves");
     static_assert(MAXR * TOPK <= THREADS && MAXR * TOPK <= 40, "sort/group arrays");
     static_assert(TRows<S>::v >= MAXR && TRows<S>::v <= MAXRT && TRows<S>::v * TOPK <= THREADS, "wide instantiation: sort/group arrays (one thread per slot)");
-    static_assert((RB >= 2 && RB <= 6) && ((SB >= 2 && SB <= 6) || SB == 8), "routed K2..K6; shared K2..K6 or K8");
+    static_assert((RB >= 2 && RB <= 6) && (SB >= 2 && SB <= 8), "routed K2..K6; shared K2..K8");
     static_assert(H >= 1 && H <= 4, "dred/rmr scratch");
     static_assert(LR % 1 == 0 && LR <= 1024, "t scratch");
     // dynamic-free LDS: A + A2 for MAXR rows of the larger of D / INTER
@@ -137,6 +140,21 @@ template <class W, int N> MF_FN void kn_words(int bits, const W (&w)[N], int t, 
         const unsigned long long m = ((unsigned long long) w[kn_i0(bits, t, g)] << 32) | (unsigned long long) w[kn_i2(bits, t, g)];
         const int s2 = kn_s2(bits, t, g);
         for (int j = 0; j < 4; ++j) v[4 * g + 3 - j] = (unsigned) (m >> (s2 + bits * j)) & 0xffffu;
+    }
+}
+// K7: a 4-value group spans 3 * 7 + 16 = 37 bits and can straddle three words, so each of the lane's 8 values is taken on its own: value n (0..7) of lane
+// (g8, t) starts at bit 7 (8 t + n + 1) + 16 of the lane set {wrap, own0 .. own6}, MSB first, and spans at most two words.
+MF_FN int k7_rel(int t, int n)                                      { return 7 * (8 * t + n + 1) + 16; }
+MF_FN int k7_i0(int t, int n)                                       { return k7_rel(t, n) / 32; }
+MF_FN int k7_i1(int t, int n)                                       { return (k7_rel(t, n) + 15) / 32; }
+MF_FN int k7_s(int t, int n)                                        { return (k7_i1(t, n) + 1) * 32 - (k7_rel(t, n) + 16); }
+template <class W, int N> MF_FN void k7_words(const W (&w)[N], int t, unsigned (&v)[8])
+{
+    static_assert(N == 8, "K7 needs the wrap word and seven own words");
+    for (int n = 0; n < 8; ++n)
+    {
+        const unsigned long long m = ((unsigned long long) w[k7_i0(t, n)] << 32) | (unsigned long long) w[k7_i1(t, n)];
+        v[n] = (unsigned) (m >> k7_s(t, n)) & 0xffffu;
     }
 }
 MF_FN long own_i(int bits, int g8, int s, long ss)                  { return s * ss + (long) bits * g8; }

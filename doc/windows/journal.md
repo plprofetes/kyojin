@@ -496,3 +496,33 @@ Running log, appended as the session goes. Machine: Windows 11, AMD Radeon 8060S
 - None of the GGUFs in `C:\Projects\wsl setup\models` can be served here: `glm4moe`, `qwen3next` and `qwen3moe` have no entry in `loader/gguf_config.GGUF_ARCHS` (only `llama`, `qwen3`, `qwen35moe`, `qwen35`, `qwen4exp` do), and `serve.py` also wants `config.json` + `chat_template.jinja` in the folder **[V]**.
 - Getting the Qwen3.5 GGUF to load on Windows took, in order: a config directory made with `write_config_dir()` (a copied EXL3 `config.json` sends the loader to safetensors); `os.pread` and text-mode `os.open` in `gguf_collection.py`; Q8_0 in `_fp_override` (`minicpm_v47.py`); `EXL3_GGUF_GENERIC=1`; `--ctx 16384` (the warm-up needs 33 pages). The two code edits are **uncommitted**; `tests/` not run (no pytest in the venv) **[V]**.
 - Controlled rerun (same day, 8 starts, `--ctx 16384`, chunk 4096 and 8192 set for both formats, two interleaved rounds, 13 min in all): GGUF prefill about 1800 vs EXL3 about 2490 tok/s (-28 %), decode 41.0-42.1 vs 45.7-48.3 (-11 %); the chunk does not matter for either (inside the 3 % round spread). This **replaces** the "equal decode" reading of the single run above, which had caught a low EXL3 start. EXL3 started in 20 s at chunk 4096 but 112-121 s at 8192 (both rounds, cause ?). Raw tables and method in the report **[V]**.
+
+## 2026-12-04: Flash-Next 3.18bpw in dynamic GPU memory: serves at 32K without drafting, 128K does not fit
+
+- Machine: dynamic GPU memory (0.5 GiB dedicated, stock `mem_get_info` total 76.79 GiB), driver 32.0.32029.2010, build 26300.9974, no page file configured. GPU healthy at the start after the 2026-12-02 wedge **[V]**.
+- Pack `3.18bpw_h6_ng8`, by safetensors headers: MoE experts 43.9, attention 2.2, other 1.9, MTP 1.0, token embedding 1.2, vision 0.5, n-gram table 48.3 GiB **[V]**.
+- All loads used the locally built runtime of 2026-11-20 (`%USERPROFILE%\.kyojin\hip-build\amdhip64_7.dll`, total 98.22 GiB, 1:1 accounting) through `scripts/windows/probes/serve_with_hip_dll.py` (copied unchanged from `docs/windows-dynamic-vram-limits-1.9.1`), `EXL3_LOAD_DIAG=1 --cache-bits 8 --no-vision --no-thinking`, with the uncommitted `moe_fused.py` fix (fractional K: fused MoE off) **[V]**.
+
+| Order | ctx, drafting | GPU allocated / reserved (GiB) | Result |
+|---|---|---|---|
+| 1 | 128K, mix | 48.9 / 49.6 after 47 modules | error 719 while loading layer 45 |
+| 2 | 32K, off | 50.4 / 51.2 loaded | ready, served; stopped by a 600 s timeout set on the command |
+| 3 | 128K, mix | 54.1 / 54.3 loaded with MTP | error 719 in warm-up (`hgemm.hip:700`) |
+| 4 | 128K, off | 52.2 / 52.9 loaded | error 719 at the synchronize after warm-up (`serve.py:1027`) |
+| 5 | 32K, off | as run 2 | ready in 42 s, benchmark and long prompt passed |
+
+- Run 5, `tools/bench.py`, corpus `doc/knobs.md` (2685 tokens), one pass of 3 reps: prefill 760.8 tok/s (722.5 to 904.1), decode 13.1 / 13.2 / 12.4 (prose / chat / code). A 23,484-token prompt: prefill 880 tok/s, a planted passphrase and one fact from the text both returned correctly **[V]**.
+- Spot checks (run 2, greedy): arithmetic, capitals and a Fibonacci function correct; one terse no-thinking reply to "180 km in 1.5 hours, speed in m/s" said 40 (right: 33.3), the same question with thinking on was right **[V]**.
+- Lower than 4.05bpw in 96 GB mode (19.9 decode, 1120-1160 prefill). Candidates: shared against dedicated memory, the fused MoE path being off for this pack, the newer build; not separated **[?]**.
+- The context was lost between 49 and 55 GiB allocated, below the 61 GiB plain-sweep wall; margin of the working configuration about 1 GiB, so it may not load every time **[I]**. The next load worked after each loss, no reboot **[V]**.
+- Correction to the 2026-12-02 reading: that failure was on the stock runtime and is consistent with the loader's free-memory check at about 38 GiB (as on 2026-11-20), not with the residency wall **[I: no allocation figure was logged]**.
+- Recommendation for 128K with drafting: fixed 64 GB (54.3 GiB loaded leaves about 9.7 GiB for working buffers); 64 GB on this machine is not yet tested **[?]**. Selectable values on the sister platform: 0.5, 1, 2, 4, 8, 16, 32, 64, 96 GB, reboot needed ([ROG Flow Z13 guide](https://rog.asus.com/in/articles/guides/how-to-adjust-the-rog-flow-z13s-vram-allocation/), read 2026-12-04; PX13 menu not read) **[V: source]**.
+- Not done: `tests/` not run; quality not measured; logs `logs/serve-flash-next-3p18-hipdll-*.log`, `logs/bench-flashnext-3p18-dynamic-ctx32k-off.md`.
+
+## 2026-12-04 (later): K3/K7 added to the fused MoE kernel; 3.18bpw decode 13 to 16 tok/s
+
+- Why a smaller pack decoded slower: 0 of 48 MoE layers ran the fused half-layer (routed K3 / shared K7 not instantiated; 8 layers K3.5) **[V]**. 4.05bpw runs all 48 fused.
+- Added a K7 tile decoder and the `QwenK3S7` / `SmallK3S7` shapes; 40 of 48 layers now fused. Per layer 0.71 to 0.34 ms at 1 row; whole-model decode without drafting 12.4-13.4 to 16.0-16.3 tok/s **[V]**. Checks, control against 4.05bpw and numbers: [report](../benchmarks/qwen38-flash-next-3.18bpw-20261204.md).
+- Correction to the entry above: dynamic mode is not reliable with this pack. The context was lost during serving at 32K and 8K, fused and unfused (3 to 19 requests) **[V]**. The 64 GB change is parked by the user ([deferred.md](deferred.md)).
+- Pitfalls: a first version of my CPU oracle wrapped `fshift` at 32 bits (it is a 64-bit shift); a first 4.05bpw control silently reloaded 3.18bpw (caught by identical digits); a GPU test started within seconds of a crash fails at its first allocation, wait about a minute.
+- Not done: `tests/` (no pytest in the venv), Linux build, drafting with the new shape, quality measurement.

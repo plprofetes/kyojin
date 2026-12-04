@@ -2214,7 +2214,11 @@ class Job:
                 s, c = per_layer[k][:2]
                 if len(per_layer[k]) == 3:
                     per_layer[k][2].synchronize()  # mode 2: pinned host copies, D2H event on the side stream
-                stashed[k] = (s.cpu(), c.cpu())
+                    # .cpu() would return these as they are: the cache never retains pinned memory (see RecurrentCache._finish),
+                    # so move them to pageable and let torch's host allocator reuse the pinned blocks for the next chunk
+                    stashed[k] = (s.clone(), c.clone())
+                else:
+                    stashed[k] = (s.cpu(), c.cpu())
             if pos % PAGE_SIZE:
                 n += self._stash_sub(seq, pos, stashed)
                 continue

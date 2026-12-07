@@ -133,6 +133,20 @@ Method, run table, layer timings and caveats: [S6-11](../windows/sprints/s6-scal
 
 The 8 unfused K3.5 layers cost about 2.0 ms per call at one row against 0.35 ms for a fused 4.05 layer, and account for the gap with and without drafting **[I from layer timings]**. This supersedes the "about 3 ms per token" estimate above.
 
+## K3.5 layers fused (2026-12-07)
+
+The 8 layers with K3.5 routed experts now run fused, so all 48 do. 96 GB dedicated, released backing, ctx 131072, 8-bit KV, `EXL3_RC_GB=0.25`; second benchmark pass **[V]**:
+
+| Pack | Drafting | Decode prose / chat / code, tok/s |
+|---|---|---|
+| 3.18, K3.5 unfused (same-day control) | off | 15.3 / 15.4 / 15.4 |
+| 3.18, all fused | off | 17.8 / 17.9 / 17.6 |
+| 3.18, all fused | `mix` | 25.9 / 30.6 / 37.1 |
+
+Later the same day the block graph was made to take the K3.5 layers: 19.5 / 19.6 / 19.6 without drafting and 25.9 / 30.8 / 37.3 with `mix`; 4.05bpw that day 20.5 / 20.4 / 20.3 and 27.7 / 30.4 / 38.3 **[V]**.
+
+This supersedes the 3.18 speeds above. Method, replies and the commit-headroom problem: [S6-11](../windows/sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).
+
 ## Parked
 
 The fixed 64 GB carve-out planned earlier in the day cannot load the pack without a page file. `mix` drafting at 128K ran on 96 GB with released backing (section above). Next steps: [S6-11, "Resume here"](../windows/sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).

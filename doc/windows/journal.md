@@ -546,3 +546,14 @@ Running log, appended as the session goes. Machine: Windows 11, AMD Radeon 8060S
 - Prefill on 4.05 is 852-927 tok/s against 1027-1124 on 2026-11-18; cause not separated **[?]**.
 - Pitfall: Steam installed and downloading beside the server took free commit down to 0.8 GiB (event 2004) and spoiled a baseline, which was rerun **[V]**.
 - Details and tables: [S6-11](sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md). Not run: fused-off comparison (B), 16-bit KV (E), long prompts with drafting, a soak with drafting, `tests/`.
+
+## 2026-12-07: fused path for the K3.5 layers of Flash-Next 3.18bpw
+
+- New tile decoder (kernel width code 35) and shapes `QwenK35S7` / `SmallK35S7`; `why_not()` takes K3.5 routed experts when all of them have that width.
+- CPU proof, single tiles, synthetic half-layer launches and real layers 0, 3, 44, 47 pass. Per layer call 1.76-1.89 ms unfused against 0.34-0.38 ms fused at one row **[V]**. Integer widths unchanged on the layers compared **[V]**.
+- Extension rebuilt incrementally with 2 jobs (31.6 GiB visible to Windows), 8.7 min; previous one in `logs\pre-k35\`.
+- Full model, all 48 layers fused: off 17.6-18.1 tok/s against 15.3-15.6 in a same-day control; `mix` 25.9 / 30.6 / 37.1 (prose / chat / code) **[V]**. Three of six greedy replies differ from the control, all sensible.
+- Commit ran out twice with the 1 GiB checkpoint cache (once HTTP 500 and event 2004, once stopped by a watcher); `EXL3_RC_GB=0.25` kept at least 3.0 GiB free in those runs **[V]**.
+- Not done: Linux build, long prompt, soak. Details: [S6-11](sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).
+- Later: 4.05bpw same day 20.2-20.5 tok/s against 17.6-18.1. Not the weights or the n-gram reads; the block graph skips the 6 linear-attention K3.5 layers (`_mlp_io_ok`), share of the gap unmeasured. Commit trace repeated. Details in S6-11 **[V]**.
+- Graph fix (`_fused_moe_ok`): 3.18bpw without drafting 19.5-19.6 tok/s (was 17.6-17.9), replies identical; `mix` unchanged. 4.05bpw `mix` same day 27.7 / 30.4 / 38.3. Lowest free commit across these runs 1.7 GiB **[V]**.

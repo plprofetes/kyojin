@@ -10,24 +10,15 @@ Sprint: [Sprint 6: ship it and scale](README.md) · ID S6-11 · priority order 1
 
 ## Current state (end of 2026-12-04)
 
-3.18bpw serves at 128K on **96 GB with no page file** through the released-backing launcher (experimental); see "serves at 128K" and "host memory growth" below for the checks and the start command. The 32 GB split under "Before the restart" was **not run**. Later the same day drafting was assessed in this mode (runs A, C, D, F, see "drafting and the gap to 4.05bpw" below): drafting works on 3.18bpw, and the speed gap to 4.05bpw is explained by the 8 unfused K3.5 layers. B and E not run.
+3.18bpw serves at 128K on **96 GB with no page file** through the released-backing launcher (experimental); see "serves at 128K" and "host memory growth" below for the checks and the start command. The 32 GB split under "Before the restart" was **not run**. Later the same day drafting was assessed in this mode (runs A, C, D, F, see "drafting and the gap to 4.05bpw" below): drafting works on 3.18bpw, and the speed gap to 4.05bpw is explained by the 8 unfused K3.5 layers. B and E not run. **2026-12-07:** the K3.5 layers are fused and the full model was run with them (see "K3.5 layers fused" and "full model" below).
 
-## Resume here (paused by the user after the evening runs of 2026-12-04)
+## Resume here (2026-12-07)
 
-**Where it stands.** 3.18bpw serves at 128K with `mix` drafting on 96 GB without a page file. It is slower than 4.05bpw because layers 0-3 and 44-47 (K3.5 routed, K7 shared) are not fused. No server was left running.
+**Where it stands.** All 48 MoE layers run fused and the block graph takes the K3.5 layers. Without drafting 19.5-19.6 tok/s (4.05bpw same day: 20.3-20.5); with `mix` 25.9 / 30.8 / 37.3 prose / chat / code (4.05bpw: 27.7 / 30.4 / 38.3). No server was left running.
 
-**Next piece of work: a fused path for the K3.5 layers.** Proposed to the user, not started. Entry points, read 2026-12-04 at `89d21f6`:
+**Next:** the one-launch q/k/v path refuses K7 (`dec_proj_ok` in `mla_attn.py` checks `_DEC_KB2`, the routed list); see "graph fix" below.
 
-| What | Where |
-|---|---|
-| The refusal of fractional K | `exllamav3/modules/moe_fused.py`, `why_not()`, and the integer assert in `__init__` |
-| How K is derived (`trellis.shape[-1] / 16`, half-integer stays a float, no `BC_LinearEXL3`) | `exllamav3/modules/quant/exl3.py`, about lines 412-440 |
-| Shapes and word extraction (`QwenK3S7`, `k7_words`; `static_assert` limits routed K to 2..6) | `exllamav3/exllamav3_ext/quant/exl3_moe_fused_idx.h` |
-| Tiles and instantiations | `exl3_moe_fused.cu`, `exl3_moe_fused9.cu`, `exl3_moe_fused7_mv.cuh`, same folder |
-| The pattern to copy for a new width | commit `6caa3cc` (K7), which edited only `.cu`, `.cuh`, `.h` and `moe_fused.py` |
-| Checks to repeat | `tests/moe_fused/` (CPU proofs and synthetic GPU tests); the check table in the [3.18 report](../../../benchmarks/qwen38-flash-next-3.18bpw-20261204.md) |
-
-The K3.5 trellis layout and the kernel that decodes it on the unfused path were not read **[?]**. Order: CPU proof of the decoder, single tile on the GPU, real layers 0 and 44 fused against unfused, then the full model.
+**Serving:** set `$env:EXL3_RC_GB='0.25'` before the start command below. With the default of 1 GiB, free commit ran out during the second benchmark pass on 2026-12-07 (twice). Even with 0.25 the lowest free commit that day was 1.25-4.4 GiB, so close other programs.
 
 **Single-layer timing** (no server running; the script and the log it takes its environment from are in `logs/`, not in git; run from Git Bash, this PowerShell form not run):
 
@@ -190,6 +181,87 @@ Single MoE layers, one call at a time with a sync, stock runtime, no arena (`log
 - So the 8 unfused K3.5 layers account for the gap. Fused at about the 4.05 cost they would give roughly 20 tok/s without drafting and about 30 % more with `mix`, which is about 4.05 speed.
 - The fused K3/K7 layer timed (20) is not slower than the 4.05 layers at any row count, including 5 and 8 rows, where K3/K7 splits into calls of at most 4 **[V]**.
 
+## 2026-12-07: K3.5 layers fused (layer level)
+
+All **[V]** unless marked. 96 GB, no page file, no server running, repository `8185173` plus the uncommitted change.
+
+**Format.** K3.5 keeps the weight order and the mul1 codebook of the integer widths; widths alternate 3 and 4 bits, 16 weights take 56 bits, a 16 x 16 tile 28 u32 (`Fmt<7>` in `exl3_dec.cu`). A lane loads the wrap word and 4 own words, shifts them by 16 or 0 bits into 4 words, and then every group of 4 weights sits in one 32-bit window at shifts 13, 9, 6, 2 (`k35_words` in `exl3_moe_fused_idx.h`). The kernel takes the width as the code 35.
+
+**Checks.**
+
+- CPU: `tests/moe_fused/k35_check.cpp` (702,468 checks against the engine's format read bit by bit) and `tests/test_moe_fused_k35_cpu.py` (10 tests, three broken variants rejected). The earlier K5/K6/K7/K8 and bounds checkers still pass.
+- Single tiles against the engine's dense reconstruction: max error 2.4e-7 to 3.7e-4 of the largest value, the same range as K3 and K7 in the same run (`logs/k35-checks/k35_gpu.py`).
+- K3.5/K7 half-layer on random weights, small and full size: 400 and 3000 launches, guard bytes intact, repeatable, rows independent.
+- Integer widths: 3.18bpw layer 20 and 4.05bpw layer 20 give the same difference figures as on 2026-12-04, to every printed digit.
+
+**Real layers** (`logs/k7-checks/layer_ab.py 0 3 20 44 47`, output in `logs/k35-checks/layer_ab.out`):
+
+| Layer | Unfused / fused, 1 row | Unfused / fused, 4 rows | Largest difference, relative to the MLP update (R = 1, 2, 4, 8) |
+|---|---|---|---|
+| 0 | 1.89 / 0.34 ms | 3.82 / 0.79 ms | 1.4e-3 |
+| 3 | 1.88 / 0.38 ms | 3.78 / 0.79 ms | 7.9e-4 |
+| 44 | 1.76 / 0.35 ms | 3.60 / 0.79 ms | 1.6e-3 |
+| 47 | 1.78 / 0.35 ms | 3.64 / 0.78 ms | 8.6e-4 |
+| 20 (K3, control) | 0.72 / 0.32 ms | 1.08 / 0.70 ms | 7.4e-4 |
+
+- Not bit-exact, as for the other widths. Layers 0 and 44 differ about twice as much as the K3 control; which of the two paths is closer to the exact product was not measured **[?]**.
+- Expected gain over 8 layers: about 12 ms per token without drafting and about 23 ms per 4-row round **[I from these timings]**.
+- Not done at this level: a Linux build. 5-8 row launches are not instantiated for this shape (they split into 4-row calls, as for K3/K7).
+
+## 2026-12-07: full model with the K3.5 layers fused (96 GB, no page file, released backing)
+
+All **[V]** unless marked. Same server command, benchmark and requests as the evening runs of 2026-12-04, 20 blocks, `EXL3_RC_GB=0.25` (2026-12-04 used 1). Steam and Edge closed by the user. Logs: `logs/k35-checks/run/` (gitignored). "Control" is the previous extension (no K3.5 shape, so layers 0-3 and 44-47 fall back), same day and settings.
+
+| Run | Prefill pass 1 / 2, tok/s | Decode pass 1, prose / chat / code | Decode pass 2 | Rewrite tok/s |
+|---|---|---|---|---|
+| Control, off | 784 / 761 | 15.6 / 15.6 / 15.6 | 15.3 / 15.4 / 15.4 | 15.4 |
+| Fused, off | 848 / 844 | 18.1 / 18.0 / 18.1 | 17.8 / 17.9 / 17.6 | 17.9, 17.9 |
+| Fused, `mix` | 787 / 771 | 27.2 / 31.7 / 38.3 | 25.9 / 30.6 / 37.1 | 54.2, 53.8 |
+
+- **Gain:** about 15-18 % without drafting (about 9 ms per token). Against 2026-12-04 `mix` (20.6-20.9 / 23.3-23.5 / 29.5-30.2, rewrite 40.6-40.9) about +25-30 %; no same-day `mix` control was run.
+- **Less than estimated without drafting:** the layer timings predicted about 12 ms per token and 20 tok/s. Cause not separated **[?]**.
+- **Against 4.05bpw:** same-day figures without drafting are in the next section. The 2026-12-04 `mix` figures (27.0 / 30.7 / 38.7) are not a fair reference, since 4.05bpw without drafting ran about 6 % faster on 2026-12-07 than then.
+- **Draft acceptance** 2978 of 4194 (71 %), as before.
+- **Replies** (`moe_ab.py`, six greedy prompts): control against 2026-12-04 off 6 of 6 identical, logprob difference 0. Fused against control 3 of 6 identical; the three others part at a near-even token and read as correct variants. Fused `mix` against 2026-12-04 `mix` 5 of 6, against fused off 2 of 6.
+- **Commit headroom, `EXL3_RC_GB=1`:** first attempt (Steam still running, 10.2 GiB free at arena start) answered HTTP 500 in the second pass, `DefaultCPUAllocator: not enough memory`, free commit 0, event 2004. Second (12.7 GiB at start) fell from 2.8 to 0.7 GiB during the new prompts of the second pass and was stopped by a watcher at 1.2 GiB. Both on 2026-12-04 started with 14.2-14.5 GiB.
+- **Commit headroom, `EXL3_RC_GB=0.25`:** lowest free 3.0 GiB (off), 4.4 GiB (`mix`), 3.4 GiB (control). (First written as 4.0 and 4.8: the minimum had been sorted without the decimals.) The difference to the 1 GiB runs is larger than the 0.75 GiB the setting accounts for **[?]**. GPU reservation stayed 80.22 GiB, pinned host memory 0.03 GiB.
+- Not done: a prompt of 30K tokens or more, a soak, `mix` control, 4.05bpw on the same day.
+
+## 2026-12-07: why 3.18 trails 4.05, and where the commit goes
+
+All **[V]** unless marked. Logs: `logs/k35-checks/run/`.
+
+**Same day, drafting off:** 4.05bpw 20.2-20.5 tok/s (rewrite 19.3), 3.18bpw 17.6-18.1 (rewrite 17.9). About 7 ms per token on the benchmark prompts.
+
+**Not the cause:**
+
+- Weight widths. A token reads about 3.95 GB of weights from 3.18bpw and 3.85 GB from 4.05bpw **[I, from tensor shapes]**: only the routed experts are narrower (K3 / K3.5 against K4), attention and shared experts are wider (K7 against K6).
+- Single layers, 1 row, summed over all 48: attention projections 27.19 against 26.05 ms, fused MoE half 14.05 against 16.16 ms. 3.18bpw comes out about 1 ms ahead.
+- N-gram rows, 16 per token from the SSD: 2.7 against 2.8 ms cold, 3.8 against 3.9 ms with the GPU decode (table 48.3 against 36.4 GiB).
+
+**Found:** the block graph does not capture layers 0-2 and 44-46. `BlockGraph._mlp_io_ok` takes a MoE block only with `support_hip_grouped`, `support_hip_prefill` or the batch-1 dec route, and K3.5 is in none of their width lists, although the fused half-layer now runs these layers. `EXL3_CPROF` over 100 decode steps: graph replays 30 against 36 per step, eager `mf9.half` 18 against 12, `exl3_dec_gemv` 79 against 25. How much of the 7 ms this is, is not measured **[?]**. (`EXL3_TORCH_PROF` records no GPU kernels on this Windows build.)
+
+**Commit (`growth.py`, 3.18bpw, `EXL3_RC_GB` default):** Windows commits about 18 GiB before the server starts. Private memory 7.07 GiB when ready, 8.68 after one 3.3K prompt, 10.59 after an 8.7K prompt; the watcher stopped the server in the following step. Steps are large resident blocks of which checkpoint tensors are a small part **[I: allocator retention]**. GPU dedicated 81.5-81.7 GiB throughout.
+
+## 2026-12-07: graph fix for the K3.5 layers
+
+All **[V]** unless marked. `BlockGraphRunner._mlp_io_ok` now also accepts a block whose fused half-layer is built and takes the call (`_fused_moe_ok`). Logs: `logs/k35-checks/graph/`. Same server commands and requests as the runs above, `EXL3_RC_GB=0.25`, second benchmark pass.
+
+| Run | Decode prose / chat / code, tok/s | Rewrite tok/s | Prefill |
+|---|---|---|---|
+| 3.18 off, before the fix | 17.8 / 17.9 / 17.6 | 17.9 | 844 |
+| 3.18 off, with the fix | 19.5 / 19.6 / 19.6 | 19.7, 19.4 | 837 |
+| 4.05 off | 20.5 / 20.4 / 20.3 | 19.3 | 886 |
+| 3.18 `mix`, before | 25.9 / 30.6 / 37.1 | 54.2, 53.8 | 771 |
+| 3.18 `mix`, with the fix | 25.9 / 30.8 / 37.3 | 52.3, 52.7 | 767 |
+| 4.05 `mix` | 27.7 / 30.4 / 38.3 | 54.3, 55.1 | 900 |
+
+- Replies identical to before the fix, off and `mix` (6 of 6, logprob difference 0). `EXL3_CPROF`: graph replays 36 per step (was 30), eager `mf9.half` 12 (was 18).
+- `mix` does not change: the graphs cover single-token steps only (`BLOCK_GRAPH_MAX_Q` = 1).
+- `tests/test_hip_block_graph.py`: 4 passed, 11 skipped (gfx12 only), including the new case.
+- **Remaining difference:** `exl3_dec_gemv` runs 61 times per step against 25 for 4.05bpw. The q/k/v multi launch is refused for K7 (`dec_proj_ok`); what it is worth is not measured **[?]**.
+- Lowest free commit: 1.7 GiB (off), 2.4 GiB (`mix`), 3.6 GiB (4.05 `mix`), 1.25 GiB (4.05 off, earlier). The off run dipped during the new prompts of the second pass and recovered within a minute. It started with 0.8 GiB less than the run without the fix; whether the fix itself takes commit is not established **[?]**.
+
 ## Steps
 
 ### 0. Verify the machine
@@ -260,7 +332,7 @@ For the headline comparison alternate the two packs once more (A, F, A, F): sing
 Order after the evening runs: item 2 first (it accounts for the whole gap to 4.05, measured above); item 1 has no measured need.
 
 1. **Wide launches (5-8 rows) for K3/K7.** Add `XW(mf::QwenK3S7) XW(mf::SmallK3S7)` in `exl3_moe_fused9.cu`; let `_wide_ok()` in `exllamav3/modules/moe_fused.py` accept this shape (today it takes K up to 5, or the K6/K8 opt-in); add `k3s7` to `tests/moe_fused/moe8_synth.py` and require wide = split = single rows, bit for bit. Risk: register spills at 8 rows with K7 **[?]**. Then repeat C and D. Do this only if C or D shows drafting is worth it.
-2. **K3.5 layers (0-3, 44-47).** Needs a mixed-width tile decoder and shape; expected about 13 ms per token without drafting and about 25 ms per `mix` round **[I from the layer timings above; replaces the earlier 3 ms]**. Check on single layers with `logs\k7-checks\layer_ab.py` before any full-model run.
+2. **K3.5 layers (0-3, 44-47).** Done 2026-12-07 (below).
 
 ## Done when
 

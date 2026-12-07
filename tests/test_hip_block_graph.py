@@ -99,6 +99,24 @@ def test_non_gdn_mlp_block_is_checked_once(monkeypatch):
     assert maybe_graph_forward(block, object(), {}) is None
 
 
+def test_fused_moe_makes_a_block_without_other_routes_eligible():
+    # K3.5 routed experts: no grouped / prefill / dec route, only the fused half-layer
+    block = types.SimpleNamespace(attn=_fake_attn(), mlp=_fake_mlp(), device=torch.device("cpu"), layer_idx=0, key="fake",
+                                  mlp_hc=object(), mlp_post_norm=None, _moe_fused_on=True, _moe_fused=None)
+    runner = BlockGraphRunner(block)
+    assert not runner._fused_moe_ok(object(), {})                      # not built yet
+    block._moe_fused = types.SimpleNamespace(applicable=lambda x, params: True)
+    assert runner._fused_moe_ok(object(), {})
+    block._moe_fused_on = False
+    assert not runner._fused_moe_ok(object(), {})
+    block._moe_fused_on = True
+    block.mlp_post_norm = object()                                     # the block's own forward skips the fused path then
+    assert not runner._fused_moe_ok(object(), {})
+    block.mlp_post_norm = None
+    block._moe_fused = types.SimpleNamespace(applicable=lambda x, params: False)
+    assert not runner._fused_moe_ok(object(), {})
+
+
 @pytest.mark.skipif(not _gfx12_available(), reason="requires a gfx12 device")
 class TestDeclines:
     @staticmethod

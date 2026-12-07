@@ -247,6 +247,18 @@ class BlockGraphRunner:
                 tuple(x.shape), str(x.dtype), False, _VF["on"], _R8["on"], tuple(bt.shape), bt.dtype, tuple(cs.shape),
                 cs.dtype, None if (pos is None or pos is cs) else (tuple(pos.shape), pos.dtype))
 
+    def _fused_moe_ok(self, x: torch.Tensor, params: dict) -> bool:
+        """The fused MoE half-layer (moe_fused.py) is built for this block and takes this call. It issues sync-free launches, so the
+        block is capturable even when no other routed route covers its expert width (K3.5). Built on the first eager call."""
+        block = self.block
+        fh = getattr(block, "_moe_fused", None)
+        if fh is None or not getattr(block, "_moe_fused_on", False):
+            return False
+        # same conditions as TransformerBlock._forward_mlp uses to take the fused path
+        if getattr(block, "mlp_hc", None) is None or getattr(block, "mlp_post_norm", None):
+            return False
+        return fh.applicable(x, params)
+
     def _mlp_io_ok(self, x: torch.Tensor, params: dict, draft: bool = False) -> bool:
         """Checks shared by every captured block type: MLP route, TP, device, io, rows. `draft`:
         plain-residual MLA block (MTP head), residual (bsz, seq, hidden) instead of an hc stack."""
@@ -267,7 +279,8 @@ class BlockGraphRunner:
             dense = x.shape[0] * x.shape[1] <= fg
         if not dense and (not isinstance(mlp, BlockSparseMLP) or
                           not (getattr(mlp, "support_hip_grouped", False) or
-                               getattr(mlp, "support_hip_prefill", False) or dec_moe_ok)):
+                               getattr(mlp, "support_hip_prefill", False) or dec_moe_ok or
+                               self._fused_moe_ok(x, params))):
             self.stats["declines"]["mlp_route"] += 1
             return False
         if getattr(mlp, "tp_mode", None) is not None or getattr(attn, "tp_reduce", False) or \

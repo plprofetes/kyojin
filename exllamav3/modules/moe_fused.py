@@ -43,6 +43,29 @@ def _first_k(module):
     return getattr(getattr(gates[0], "inner", None), "K", None) if gates else None
 
 
+K35 = 35     # the kernel's code for half-integer K3.5 (mf::K35 in exl3_moe_fused_idx.h); integer widths are K itself
+
+
+def _bits_code(k) -> int | None:
+    """Bit width as the extension takes it, or None for a width the fused half-layer has no code for."""
+    if k == 3.5:
+        return K35
+    return int(k) if k == int(k) else None
+
+
+def _fractional_k_reason(mlp) -> str | None:
+    """None for integer widths, and for K3.5 routed experts (all three projections of every expert) with an integer shared expert."""
+    sh = mlp.shared_experts
+    routed = [m.inner.K for m in (mlp.gates[0], mlp.ups[0], mlp.downs[0])]
+    shared = [m.inner.K for m in (sh.gates[0], sh.ups[0], sh.downs[0])]
+    if all(k == int(k) for k in routed + shared):
+        return None
+    if all(k == int(k) for k in shared) and all(
+            getattr(getattr(m, "inner", None), "K", None) == 3.5 for ms in (mlp.gates, mlp.ups, mlp.downs) for m in ms):
+        return None
+    return "fractional K (self-calibrated pack, e.g. K2.5): the fused half-layer takes integer K, or K3.5 routed experts"
+
+
 def _k6s8_support_reason(mlp) -> str | None:
     """Enable experimental K6/K8 only with an explicit setting.
 
@@ -114,11 +137,7 @@ class FusedMoEHalf:
             return "experts are not one linear each"
         if any(getattr(getattr(m, "inner", None), "K", None) is None for m in (mlp.gates[0], mlp.ups[0], mlp.downs[0])):
             return "experts are not EXL3 trellis linears (e.g. GGUF ForeignLinear experts)"
-        sh_ = mlp.shared_experts
-        ks_ = [m.inner.K for m in (mlp.gates[0], mlp.ups[0], mlp.downs[0], sh_.gates[0], sh_.ups[0], sh_.downs[0])]
-        if any(k != int(round(k)) for k in ks_):
-            return "fractional K (self-calibrated pack, e.g. K2.5): the fused half-layer needs integer K"
-        return _k6s8_support_reason(mlp)
+        return _fractional_k_reason(mlp) or _k6s8_support_reason(mlp)
 
     def __init__(self, block):
         t0 = time.time()
@@ -137,9 +156,9 @@ class FusedMoEHalf:
         g0, u0, d0 = mlp.gates[0].inner, mlp.ups[0].inner, mlp.downs[0].inner
         sh = mlp.shared_experts
         sg, su, sd = sh.gates[0].inner, sh.ups[0].inner, sh.downs[0].inner
-        self.RB = int(round(g0.K))
-        self.SB = int(round(sg.K))
-        assert g0.K == self.RB and sg.K == self.SB, "integer K only (K2.5 not supported)"
+        self.RB = _bits_code(g0.K)
+        self.SB = _bits_code(sg.K)
+        assert self.RB is not None and self.SB is not None, "integer K, or K3.5 routed experts (K2.5 not supported)"
         for l in (g0, u0, d0, sg, su, sd):
             assert l.mul1 and not l.mcg, "mul1 codebook required"
         self.supported = bool(ext.exl3_moe_fused_supported(self.D, self.H, self.LR, self.NEXP, self.TOPK, self.INTER, self.RB, self.SB))
@@ -280,15 +299,15 @@ def block_status(block) -> str | None:
     try:
         gr, mlp = block.mlp_hc, block.mlp
         g0, sg = mlp.gates[0].inner, mlp.shared_experts.gates[0].inner
-        rb, sb = int(round(g0.K)), int(round(sg.K))
-        if g0.K != rb or sg.K != sb:
+        rb, sb = _bits_code(g0.K), _bits_code(sg.K)
+        if rb is None or sb is None:
             return f"fractional K (routed {g0.K}, shared {sg.K})"
         if not (g0.mul1 and not g0.mcg and sg.mul1 and not sg.mcg):
             return "codebook is not mul1"
         H = gr.hc_mult
         if not ext.exl3_moe_fused_supported(mlp.hidden_size, H, gr.fn_q8.shape[0] - H, mlp.num_experts, mlp.num_experts_per_tok,
                                             mlp.intermediate_size, rb, sb):
-            return f"routed K{rb} / shared K{sb} at this shape is not instantiated"
+            return f"routed K{g0.K} / shared K{sg.K} at this shape is not instantiated"
     except Exception as exc:                                              # noqa: BLE001
         return f"status check failed: {exc!r}"
     return None

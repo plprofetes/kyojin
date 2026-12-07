@@ -102,7 +102,7 @@ template <class S> void mf_launch
 }
 }  // namespace
 
-#define MF_SHAPES(X) X(mf::QwenShape) X(mf::SmallTestShape) X(mf::SmallK3Shape) X(mf::QwenK3S4) X(mf::QwenK3S5) X(mf::QwenK4S4) X(mf::QwenK4S5) X(mf::SmallK3S4) X(mf::SmallK3S5) X(mf::SmallK4S4) X(mf::SmallK4S5) X(mf::QwenK6S6) X(mf::SmallK6S6) X(mf::QwenK6S8) X(mf::SmallK6S8) X(mf::QwenK4S6) X(mf::QwenK5S6) X(mf::SmallK4S6) X(mf::SmallK5S6) X(mf::QwenK3S7) X(mf::SmallK3S7)
+#define MF_SHAPES(X) X(mf::QwenShape) X(mf::SmallTestShape) X(mf::SmallK3Shape) X(mf::QwenK3S4) X(mf::QwenK3S5) X(mf::QwenK4S4) X(mf::QwenK4S5) X(mf::SmallK3S4) X(mf::SmallK3S5) X(mf::SmallK4S4) X(mf::SmallK4S5) X(mf::QwenK6S6) X(mf::SmallK6S6) X(mf::QwenK6S8) X(mf::SmallK6S8) X(mf::QwenK4S6) X(mf::QwenK5S6) X(mf::SmallK4S6) X(mf::SmallK5S6) X(mf::QwenK3S7) X(mf::SmallK3S7) X(mf::QwenK35S7) X(mf::SmallK35S7)
 
 bool exl3_moe_fused_supported(int64_t D, int64_t H, int64_t LR, int64_t NEXP, int64_t TOPK, int64_t INTER, int64_t RB, int64_t SB)
 {
@@ -186,7 +186,7 @@ void exl3_moe_fused_tile_test(const at::Tensor& A, const at::Tensor& B, at::Tens
     TORCH_CHECK(R >= 1 && R <= mf::MAXR && K % 16 == 0, "tile test: rows 1..4, K % 16");
     TORCH_CHECK(C.size(0) == R && C.size(1) % 16 == 0 && C.size(1) >= 16, "tile test: C shape");
     const int nt = (int) (C.size(1) / 16);
-    TORCH_CHECK(B.numel() == (int64_t) ks * nt * 16 * bits, "tile test: B size vs A / C / bits");
+    TORCH_CHECK(B.numel() == (int64_t) ks * nt * 2 * mf::tw((int) bits), "tile test: B size vs A / C / bits");
     TORCH_CHECK(native == 1 || (native == 0 && nt % 2 == 0), "tile test: layout");
     bool ok = false;
     if (bits == 2) ok = mf_tt_dispatch<2>(ks, cf, A, B, C, R, nt, (int) native, stream);
@@ -196,6 +196,7 @@ void exl3_moe_fused_tile_test(const at::Tensor& A, const at::Tensor& B, at::Tens
     else if (bits == 6) ok = mf_tt_dispatch<6>(ks, cf, A, B, C, R, nt, (int) native, stream);
     else if (bits == 7) ok = mf_tt_dispatch<7>(ks, cf, A, B, C, R, nt, (int) native, stream);
     else if (bits == 8) ok = mf_tt_dispatch<8>(ks, cf, A, B, C, R, nt, (int) native, stream);
+    else if (bits == mf::K35) ok = mf_tt_dispatch<mf::K35>(ks, cf, A, B, C, R, nt, (int) native, stream);
     TORCH_CHECK(ok, "tile test: (bits, K, output dtype) not instantiated");
 }
 #endif

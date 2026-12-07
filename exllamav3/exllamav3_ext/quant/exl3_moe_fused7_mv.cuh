@@ -55,8 +55,8 @@ template <int BITS, bool CF32, int RW, int KS, int ABL>
 __device__ __forceinline__ void mf7_tile(const uint32_t* __restrict__ A32, const uint32_t* __restrict__ Bt, long ss, void* __restrict__ C,
                                         int size_n, int tile, float* red, int wave, int lane)
 {
-    static_assert(BITS >= 2 && BITS <= 8, "K1 is not implemented in this fused tile");
-    constexpr int NWD = BITS + 1, CH = (KS + 15) / 16, NRND = 4, K = KS * 16;
+    static_assert((BITS >= 2 && BITS <= 8) || BITS == K35, "K1 is not implemented in this fused tile");
+    constexpr int NWD = BITS == K35 ? 4 : BITS + 1, CH = (KS + 15) / 16, NRND = 4, K = KS * 16;
     constexpr int VU = CH > 5 ? 5 : CH;
     const int g8 = lane & 7, cq = lane >> 3;
     float rs0[RW], rs1[RW];
@@ -74,6 +74,13 @@ __device__ __forceinline__ void mf7_tile(const uint32_t* __restrict__ A32, const
         else if constexpr (BITS == 6) { const uint2 v0 = *(const uint2*) q, v1 = *(const uint2*) (q + 2), v2 = *(const uint2*) (q + 4); w[1] = v0.x; w[2] = v0.y; w[3] = v1.x; w[4] = v1.y; w[5] = v2.x; w[6] = v2.y; }
         else if constexpr (BITS == 7) { w[1] = q[0]; w[2] = q[1]; w[3] = q[2]; w[4] = q[3]; w[5] = q[4]; w[6] = q[5]; w[7] = q[6]; }
         else if constexpr (BITS == 8) { const uint4 v0 = *(const uint4*) q, v1 = *(const uint4*) (q + 4); w[1] = v0.x; w[2] = v0.y; w[3] = v0.z; w[4] = v0.w; w[5] = v1.x; w[6] = v1.y; w[7] = v1.z; w[8] = v1.w; }
+        else if constexpr (BITS == K35)
+        {
+            // wrap word + 4 own words (not 16 byte aligned for every g8: scalar loads), shifted into the 4 words of k35_words
+            const uint32_t x1 = q[0], x2 = q[1], x3 = q[2], x4 = q[3];
+            const int sh = k35_shift(g8);
+            w[0] = k35_norm(w[0], x1, sh); w[1] = k35_norm(x1, x2, sh); w[2] = k35_norm(x2, x3, sh); w[3] = k35_norm(x3, x4, sh);
+        }
         else { const uint4 v = *(const uint4*) q; w[1] = v.x; w[2] = v.y; w[3] = v.z; w[4] = v.w; }
     };
     auto ldst = [&](uint32_t (&w)[VU][NWD], int rnd, int sg0)
@@ -120,6 +127,7 @@ __device__ __forceinline__ void mf7_tile(const uint32_t* __restrict__ A32, const
                         else if constexpr (BITS == 6) mf_dq8_k6(wa[u], t, f0[t], f1[t]);
                         else if constexpr (BITS == 7) mf_dq8_k7(wa[u], t, f0[t], f1[t]);
                         else if constexpr (BITS == 8) mf_dq8_k8(wa[u], t, f0[t], f1[t]);
+                        else if constexpr (BITS == K35) mf_dq8_k35(wa[u], t, f0[t], f1[t]);
                         else exl3_gemv_ns::dq8_regs_4bits<2>(wa[u][t], wa[u][t + 1], f0[t], f1[t]);
                     }
                     #pragma unroll

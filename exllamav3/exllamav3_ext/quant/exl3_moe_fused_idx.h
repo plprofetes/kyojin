@@ -23,6 +23,8 @@ constexpr int THREADS = 512;  // 16 waves of 32
 // moe8: one launch of 5..8 rows. MAXR stays the row window of every LDS buffer and per-row register array (A / A2 hold MAXR rows, groups are cut to MAXR rows);
 // MAXRT is the capacity of the workspace and TR (a shape trait, default MAXR) the number of rows one launch of that shape instantiation takes.
 constexpr int MAXRT = 8;
+// Bit widths are K itself, except half-integer K3.5, which has its own code: 16 weights take 56 bits (3, 4, 3, 4, ...), a 16 x 16 tile 28 u32.
+constexpr int K35 = 35;
 template <class...> struct mk_void { typedef void type; };
 template <class S, class = void> struct TRows { static constexpr int v = MAXR; };
 template <class S> struct TRows<S, typename mk_void<decltype(S::TR)>::type> { static constexpr int v = S::TR; };
@@ -60,6 +62,12 @@ struct SmallK5S6 { static constexpr int D = 256, H = 4, LR = 32, NEXP = 64, TOPK
 // K3 routed experts with a K7 shared expert (the 3.x bpw Flash-Next packs), and a small twin
 struct QwenK3S7 { static constexpr int D = 2560, H = 4, LR = 320, NEXP = 512, TOPK = 10, INTER = 640, RB = 3, SB = 7; };
 struct SmallK3S7 { static constexpr int D = 256, H = 4, LR = 32, NEXP = 64, TOPK = 4, INTER = 128, RB = 3, SB = 7; };
+// K3.5 routed experts with a K7 shared expert (the first and last layers of the 3.18 bpw Flash-Next pack), and a small twin
+struct QwenK35S7 { static constexpr int D = 2560, H = 4, LR = 320, NEXP = 512, TOPK = 10, INTER = 640, RB = K35, SB = 7; };
+struct SmallK35S7 { static constexpr int D = 256, H = 4, LR = 32, NEXP = 64, TOPK = 4, INTER = 128, RB = K35, SB = 7; };
+
+// u32 per 16 x 16 tile
+MF_FN int tw(int bits)                                              { return bits == K35 ? 28 : 8 * bits; }
 
 template <class S>
 struct Dm
@@ -73,10 +81,10 @@ struct Dm
     static constexpr int NGD = D / 32;                  // groups of down
     static constexpr int TPP = INTER / 16;              // tiles per (unit, proj) of gate/up
     static constexpr int TPU = D / 16;                  // tiles per unit of down
-    static constexpr int GU_GRP = KSG * 16 * RB;        // u32 per gate/up group, routed
-    static constexpr int DN_GRP = KSD * 16 * RB;
-    static constexpr int SH_GU_GRP = KSG * 16 * SB;     // shared
-    static constexpr int SH_DN_GRP = KSD * 16 * SB;
+    static constexpr int GU_GRP = KSG * 2 * tw(RB);     // u32 per gate/up group, routed
+    static constexpr int DN_GRP = KSD * 2 * tw(RB);
+    static constexpr int SH_GU_GRP = KSG * 2 * tw(SB);  // shared
+    static constexpr int SH_DN_GRP = KSD * 2 * tw(SB);
     static constexpr long EXPERT_U32 = 2L * NGU * GU_GRP + (long) NGD * DN_GRP;
     static constexpr long SHARED_U32 = 2L * NGU * SH_GU_GRP + (long) NGD * SH_DN_GRP;
     static constexpr int SV_STRIDE = 3 * (D + INTER);   // halves per expert: gsuh gsvh usuh usvh dsuh dsvh
@@ -92,7 +100,7 @@ struct Dm
     static_assert(TOPK >= 1 && TOPK <= 15, "combine uses wave <= TOPK, 16 waves");
     static_assert(MAXR * TOPK <= THREADS && MAXR * TOPK <= 40, "sort/group arrays");
     static_assert(TRows<S>::v >= MAXR && TRows<S>::v <= MAXRT && TRows<S>::v * TOPK <= THREADS, "wide instantiation: sort/group arrays (one thread per slot)");
-    static_assert((RB >= 2 && RB <= 6) && (SB >= 2 && SB <= 8), "routed K2..K6; shared K2..K8");
+    static_assert(((RB >= 2 && RB <= 6) || RB == K35) && (SB >= 2 && SB <= 8), "routed K2..K6 or K3.5; shared K2..K8");
     static_assert(H >= 1 && H <= 4, "dred/rmr scratch");
     static_assert(LR % 1 == 0 && LR <= 1024, "t scratch");
     // dynamic-free LDS: A + A2 for MAXR rows of the larger of D / INTER
@@ -108,7 +116,6 @@ template <class S> MF_FN long sh_gu_group(int proj, int gi)        { return ((lo
 template <class S> MF_FN long sh_dn_group(int gi)                  { return 2L * Dm<S>::NGU * Dm<S>::SH_GU_GRP + (long) gi * Dm<S>::SH_DN_GRP; }
 
 // ---- tile-level indices (same arithmetic as the engine's native layout with ntiles = 2, base at the group)
-MF_FN int tw(int bits)                                              { return 8 * bits; }
 MF_FN int chunk(int ks)                                             { return (ks + 15) / 16; }
 MF_FN int myn(int ks, int c)                                        { int ch = chunk(ks); int r = ks - c * ch; r = r < ch ? r : ch; return r > 0 ? r : 0; }
 // u32 offset of tile `tile` (k-slice 0) from the matrix base, and u32 stride between two k-slices of that tile; ks = K/16, nt = N/16
@@ -157,8 +164,31 @@ template <class W, int N> MF_FN void k7_words(const W (&w)[N], int t, unsigned (
         v[n] = (unsigned) (m >> k7_s(t, n)) & 0xffffu;
     }
 }
-MF_FN long own_i(int bits, int g8, int s, long ss)                  { return s * ss + (long) bits * g8; }
-MF_FN long wrp_i(int bits, int g8, int s, long ss)                  { return s * ss + (bits * g8 > 0 ? bits * g8 - 1 : tw(bits) - 1); }
+// K3.5: lane set g8 holds the 32 weights from bit 112 g8 of the tile, so odd g8 start in the middle of a word. The lane loads the wrap word and 4 own words
+// and shifts them (k35_norm over neighbours, k35_shift(g8) = 16 or 0) into 4 words u that start 16 bits before the lane set's first weight, for every g8.
+// Weight j (0..31) of the set then ends at bit 16 + end(j) of u, end(j) = 14 (j / 4) + {3, 7, 10, 14}[j % 4], i.e. its 16-bit window starts at end(j).
+// So the 4 weights of group m = 2 t + g (lane t, g 0..1) sit in the 32 bits from bit 14 m of u, at right shifts 13, 9, 6, 2 (the 2 lowest bits are unused,
+// which is why group 7 may take 0 for the word past u[3]).
+MF_FN int k35_shift(int g8)                                         { return (g8 & 1) ? 0 : 16; }
+MF_FN unsigned k35_norm(unsigned hi, unsigned lo, int sh)           { return (unsigned) ((((unsigned long long) hi << 32) | (unsigned long long) lo) >> sh); }
+template <class W, int N> MF_FN void k35_words(const W (&u)[N], int t, unsigned (&v)[8])
+{
+    static_assert(N == 4, "K3.5 takes the four normalised words");
+    for (int g = 0; g < 2; ++g)
+    {
+        const int p = 14 * (2 * t + g), i = p >> 5, o = p & 31;
+        const unsigned long long m = ((unsigned long long) u[i] << 32) | (unsigned long long) (i < 3 ? u[i + 1] : 0u);
+        const unsigned x = (unsigned) (m >> (32 - o));
+        v[4 * g + 0] = (x >> 13) & 0xffffu;
+        v[4 * g + 1] = (x >> 9) & 0xffffu;
+        v[4 * g + 2] = (x >> 6) & 0xffffu;
+        v[4 * g + 3] = (x >> 2) & 0xffffu;
+    }
+}
+// first own word of lane set g8 (the wrap word is the word before it, cyclic over the tile)
+MF_FN int own_off(int bits, int g8)                                 { return bits == K35 ? (7 * g8) >> 1 : bits * g8; }
+MF_FN long own_i(int bits, int g8, int s, long ss)                  { return s * ss + (long) own_off(bits, g8); }
+MF_FN long wrp_i(int bits, int g8, int s, long ss)                  { return s * ss + (own_off(bits, g8) > 0 ? own_off(bits, g8) - 1 : tw(bits) - 1); }
 MF_FN long a_idx(int r, int k, int s)                               { return (long) r * (k / 2) + 8 * s; }  // u32 in the A staging buffer
 MF_FN int red_idx(int wave, int cq, int col, int row)               { return ((wave * 4 + cq) * 16 + col) * 4 + row; }
 constexpr int RED_SIZE = 16 * 4 * 16 * 4;                           // floats

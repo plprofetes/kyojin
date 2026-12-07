@@ -14,9 +14,7 @@ Sprint: [Sprint 6: ship it and scale](README.md) · ID S6-11 · priority order 1
 
 ## Resume here (2026-12-07)
 
-**Where it stands.** All 48 MoE layers run fused, the block graph takes the K3.5 layers and K7 projections use the one-launch path. Without drafting 3.18bpw and 4.05bpw are level (back-to-back pairs). With `mix` 3.18bpw is about 8 % behind, mostly more drafting rounds. See "one-launch K7 and the time budget" below. No server was left running.
-
-**Open:** prompt processing with `mix` (3.4-3.5 s against 2.7-2.8 s for about 2.7K tokens).
+**Where it stands.** Decode without drafting and prompt processing are level with 4.05bpw. With `mix` 3.18bpw needs about 7 % more drafting rounds (its drafter accepts fewer tokens), which is the remaining difference. See "prompt processing with K3.5" below. No server was left running.
 
 **Serving:** set `$env:EXL3_RC_GB='0.25'` before the start command below. With the default of 1 GiB, free commit ran out during the second benchmark pass on 2026-12-07 (twice). Even with 0.25 the lowest free commit that day was 1.25-4.4 GiB, so close other programs.
 
@@ -291,6 +289,21 @@ Only the routed experts are narrower, and 10 of 512 are read per token; the most
 **`mix`:** 3.18 25.7 / 30.0 / 37.7, rewrite 53.2; 4.05 28.6 / 32.0 / 40.0, rewrite 57.3. At 4 rows the 3.18bpw layers are not slower (estimate over 48 layers 53.1 against 54.8 ms). On 2026-12-04 the same prompts took 864 rounds against 814 (1476 of 2115 against 1526 of 2085 draft tokens accepted); the 3.18bpw drafter is 3-bit, the 4.05bpw one 4-bit **[I: cause of the acceptance gap]**.
 
 **Prompt processing:** without drafting about equal in the servers (3.09-3.30 against 3.02-3.20 s for about 2.7K tokens); with `mix` 3.38-3.51 against 2.67-2.84 s. In isolation at 2048 rows the K3.5 MoE half takes 102 ms against 20-23 ms for every other layer measured (K3.5 is not in the `support_hip_grouped` width list), which the no-drafting server figures do not reflect. Not reconciled **[?]**.
+
+## 2026-12-07: prompt processing with K3.5
+
+All **[V]** unless marked. Logs: `logs/k35-checks/prefill/` (before), `logs/k35-checks/pfk35/` (after).
+
+**Cause.** Synced timers around each part inside the running `mix` server (8.7K-token prompt): the MoE half of layers 0-3 and 44-47 took 1.8 s against 0.6 s for 4.05bpw; the other 40 layers (2.8 against 2.9 s) and attention (2.6 against 2.6 s) were level. `support_hip_wmma` (`block_sparse_mlp.py`) did not list K3.5, although the `mpw` kernels have it (K 3 + half). The no-drafting servers had looked level because the n-gram reads swing between 0.2 and 1.3 s with the file cache **[I]**.
+
+**Fix:** 3.5 added to that list.
+
+- Layers 0, 3, 44, 47, MoE module alone: 9 rows 1.9 ms (was 5), 2048 rows 18-20 ms (was 83-122), 4096 rows 34 ms (was 129-147).
+- Against the exact-weight rebuild: relative error 2e-5 to 6.8e-4 (old path 3e-6 to 3e-4); the K3 control layer on the same kernel 2e-5 to 3.2e-4.
+- Servers, 3 fixed prompts (3.3K / 8.7K / 8.7K tokens), 3.18 against 4.05: `mix` 3.02 / 7.42 / 7.43 against 3.03 / 7.54 / 7.49 s; off 3.33 / 7.62 / 7.60 against 3.32 / 7.57 / 7.72 s. `bench.py` prefill with `mix` 965 tok/s (was 737; 4.05: 938).
+- 8.2K-token prompt with three planted facts: 3 of 3 in every run. Greedy replies 4 of 6 identical to before, in both modes; the others differ in a word or a unit.
+
+**`mix` rounds, same session:** 2343 tokens in 875 rounds against 817 (1468 of 2134 against 1526 of 2092 draft tokens accepted). Prose 27.9 against 30.0 tok/s, so the time per round is the same.
 
 ## Steps
 

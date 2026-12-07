@@ -557,3 +557,4 @@ Running log, appended as the session goes. Machine: Windows 11, AMD Radeon 8060S
 - Not done: Linux build, long prompt, soak. Details: [S6-11](sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).
 - Later: 4.05bpw same day 20.2-20.5 tok/s against 17.6-18.1. Not the weights or the n-gram reads; the block graph skips the 6 linear-attention K3.5 layers (`_mlp_io_ok`), share of the gap unmeasured. Commit trace repeated. Details in S6-11 **[V]**.
 - Graph fix (`_fused_moe_ok`): 3.18bpw without drafting 19.5-19.6 tok/s (was 17.6-17.9), replies identical; `mix` unchanged. 4.05bpw `mix` same day 27.7 / 30.4 / 38.3. Lowest free commit across these runs 1.7 GiB **[V]**.
+- One-launch path extended to K7 (`dec_proj_ok`), bit-exact. Without drafting 3.18bpw and 4.05bpw now level in back-to-back pairs; machine drift between runs about 8 %. `mix` gap (about 8 %) mostly extra drafting rounds; prompt processing with `mix` still open **[V]**.

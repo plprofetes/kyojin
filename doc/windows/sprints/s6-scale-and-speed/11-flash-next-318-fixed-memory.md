@@ -14,9 +14,9 @@ Sprint: [Sprint 6: ship it and scale](README.md) · ID S6-11 · priority order 1
 
 ## Resume here (2026-12-07)
 
-**Where it stands.** All 48 MoE layers run fused and the block graph takes the K3.5 layers. Without drafting 19.5-19.6 tok/s (4.05bpw same day: 20.3-20.5); with `mix` 25.9 / 30.8 / 37.3 prose / chat / code (4.05bpw: 27.7 / 30.4 / 38.3). No server was left running.
+**Where it stands.** All 48 MoE layers run fused, the block graph takes the K3.5 layers and K7 projections use the one-launch path. Without drafting 3.18bpw and 4.05bpw are level (back-to-back pairs). With `mix` 3.18bpw is about 8 % behind, mostly more drafting rounds. See "one-launch K7 and the time budget" below. No server was left running.
 
-**Next:** the one-launch q/k/v path refuses K7 (`dec_proj_ok` in `mla_attn.py` checks `_DEC_KB2`, the routed list); see "graph fix" below.
+**Open:** prompt processing with `mix` (3.4-3.5 s against 2.7-2.8 s for about 2.7K tokens).
 
 **Serving:** set `$env:EXL3_RC_GB='0.25'` before the start command below. With the default of 1 GiB, free commit ran out during the second benchmark pass on 2026-12-07 (twice). Even with 0.25 the lowest free commit that day was 1.25-4.4 GiB, so close other programs.
 
@@ -261,6 +261,36 @@ All **[V]** unless marked. `BlockGraphRunner._mlp_io_ok` now also accepts a bloc
 - `tests/test_hip_block_graph.py`: 4 passed, 11 skipped (gfx12 only), including the new case.
 - **Remaining difference:** `exl3_dec_gemv` runs 61 times per step against 25 for 4.05bpw. The q/k/v multi launch is refused for K7 (`dec_proj_ok`); what it is worth is not measured **[?]**.
 - Lowest free commit: 1.7 GiB (off), 2.4 GiB (`mix`), 3.6 GiB (4.05 `mix`), 1.25 GiB (4.05 off, earlier). The off run dipped during the new prompts of the second pass and recovered within a minute. It started with 0.8 GiB less than the run without the fix; whether the fix itself takes commit is not established **[?]**.
+
+## 2026-12-07: one-launch K7 and the time budget
+
+All **[V]** unless marked. `dec_proj_ok` (`mla_attn.py`) now takes K7 mul1, as the dense route does, so `qkv`+`z` (36 layers) and `q`, `k`, `v` (12 layers) run in one launch. Logs: `logs/k35-checks/k7multi/`.
+
+- Bit-exact against separate launches at 1, 4 and 8 rows (25 of 25 each, layers 0, 4, 7, 47). Saves 0.03 ms per linear-attention and 0.04 ms per full-attention layer at one row.
+- Server replies identical to before, off and `mix` (6 of 6). `EXL3_CPROF`: 36 replays, 25 `exl3_dec_gemv`, 12 multi per step, the same as 4.05bpw.
+
+**Decode without drafting, back-to-back pairs** (prose / chat / code, rewrite):
+
+| Pair | 3.18bpw | 4.05bpw |
+|---|---|---|
+| 1 | 19.9 / 19.9 / 19.9, 19.3-19.6 | 18.7 / 18.8 / 18.8, 18.8-19.0 |
+| 2 | 18.4 / 18.9 / 19.2, 18.8 | 18.1 / 18.7 / 18.8, 18.7 |
+
+The same 4.05bpw server did 20.4 an hour earlier: this machine drifts by about 8 % between runs, so only back-to-back runs compare.
+
+**Why the smaller pack is not faster** (one row, isolated layers summed; n-gram read with decode):
+
+| Part | 3.18bpw | 4.05bpw |
+|---|---|---|
+| MoE half, 48 layers | 14.1 ms | 16.2 ms |
+| Attention projections, 48 layers | 27.2 ms | 26.1 ms |
+| N-gram rows | 3.8 ms | 3.9 ms |
+
+Only the routed experts are narrower, and 10 of 512 are read per token; the most the pack can gain is about 1 ms in 50.
+
+**`mix`:** 3.18 25.7 / 30.0 / 37.7, rewrite 53.2; 4.05 28.6 / 32.0 / 40.0, rewrite 57.3. At 4 rows the 3.18bpw layers are not slower (estimate over 48 layers 53.1 against 54.8 ms). On 2026-12-04 the same prompts took 864 rounds against 814 (1476 of 2115 against 1526 of 2085 draft tokens accepted); the 3.18bpw drafter is 3-bit, the 4.05bpw one 4-bit **[I: cause of the acceptance gap]**.
+
+**Prompt processing:** without drafting about equal in the servers (3.09-3.30 against 3.02-3.20 s for about 2.7K tokens); with `mix` 3.38-3.51 against 2.67-2.84 s. In isolation at 2048 rows the K3.5 MoE half takes 102 ms against 20-23 ms for every other layer measured (K3.5 is not in the `support_hip_grouped` width list), which the no-drafting server figures do not reflect. Not reconciled **[?]**.
 
 ## Steps
 

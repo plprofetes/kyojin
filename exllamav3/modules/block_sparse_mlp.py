@@ -1134,7 +1134,7 @@ class BlockSparseMLP(BlockSparseMLP_CPU, Module):
                 # Ipad, 8*H) for this model's shapes; a TORCH_CHECK in the kernel catches it if a
                 # future shape needs more.
             self.support_hip_wmma = self.support_hip_wmma and all(
-                multi.K in (1, 2, 2.5, 3, 4, 5, 6) and (multi.mul1 != multi.mcg)
+                multi.K in (1, 2, 2.5, 3, 3.5, 4, 5, 6) and (multi.mul1 != multi.mcg)
                 for multi in (self.multi_gate, self.multi_up, self.multi_down)
             ) and self.multi_gate.K == self.multi_up.K
             # Codebook: mpw_gemm is templated on it and takes one flag for all three projections

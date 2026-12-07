@@ -316,8 +316,9 @@ def main():
             if os.environ.get("BACKING_FP_DIR"):
                 import threading
                 threading.Thread(target=watch, args=(os.environ["BACKING_FP_DIR"],), daemon=True).start()
-            # host RAM cap of the recurrent checkpoint cache (default 4 GiB): fewer saved prefixes, about 3 GiB less commit
-            os.environ.setdefault("EXL3_RC_GB", "1")
+            # host RAM cap of the recurrent checkpoint cache (server default 4 GiB): fewer saved prefixes, less commit. 1 GiB still
+            # ran Windows out of commit on 2026-12-07 (doc/windows/sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md)
+            os.environ.setdefault("EXL3_RC_GB", "0.25")
             sys.argv = ["serve.py"] + args
             sys.path.insert(0, os.path.abspath("tools/qwen"))
             runpy.run_path("tools/qwen/serve.py", run_name="__main__")

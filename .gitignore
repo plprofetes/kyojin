@@ -40,3 +40,5 @@ docs-notes
 
 # Windows venv created by scripts/windows/kyojin_win.py
 .venv-win/
+# Windows build of the extension (setup.py build_ext --inplace)
+*.pyd

@@ -3,6 +3,9 @@
   Serve Qwen3.8-Flash-Next (EXL3 4.05 bpw) to the LAN: OpenAI-compatible API, bearer token, 128K context.
 
 .DESCRIPTION
+  NEEDS A PAGE FILE (or dynamic GPU memory). With 96 GB given to the GPU and no page file Windows cannot back the model's GPU
+  memory and the load fails: use serve-flash-next-4bpw.ps1 there.
+
   Wraps `scripts/windows/kyojin_win.py serve` (-> tools/qwen/serve.py). Same shape as serve-lan.ps1 (the 122B runner).
   - Listens on 0.0.0.0: other machines on the LAN reach http://<this-PC-ip>:<port>/v1
   - Every route except GET /health needs `Authorization: Bearer <token>` (KYOJIN_API_KEY, opt-in middleware in serve.py).

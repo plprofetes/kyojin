@@ -14,6 +14,8 @@ Sprint: [Sprint 6: ship it and scale](README.md) · ID S6-11 · priority order 1
 
 ## Resume here (2026-12-07)
 
+**Daily setting (user, 2026-12-07):** stay at 96 GB and use `flash-next-4p05`, 128K, 16-bit KV (changed from 8-bit after the comparison below; the 3bpw runner stays 8-bit), `mix`, `EXL3_RC_GB=0.25`. 3.18bpw in a real 64 GB split with released backing was not tried (the 12-04 load failure there predates the launcher); its GPU use was measured to fit, see "does 3.18bpw fit 64 GB" below. Runners: `scripts/windows/serve-flash-next-4bpw.ps1` and `-3bpw.ps1`.
+
 **Where it stands.** Decode without drafting and prompt processing are level with 4.05bpw. With `mix` 3.18bpw needs about 7 % more drafting rounds, which is the remaining difference; the 4.05bpw drafter recovers little of it ("the 4-bit drafter" below). No server was left running.
 
 **Serving:** set `$env:EXL3_RC_GB='0.25'` before the start command below. With the default of 1 GiB, free commit ran out during the second benchmark pass on 2026-12-07 (twice). Even with 0.25 the lowest free commit that day was 1.25-4.4 GiB, so close other programs.
@@ -318,6 +320,37 @@ All **[V]** unless marked. Hybrid pack: hard links to the 3.18bpw files plus `zz
 - About 1.4 % fewer rounds overall, for 0.29 GiB more GPU memory and a hand-made pack.
 - 4.05bpw took 817 rounds on the benchmark prompts, so the drafter accounts for about a third of the 3.18bpw gap there; the rest follows the main model **[I: its coarser experts make its choices harder to predict]**.
 - Replies between the two drafters: 4 of 6 identical.
+
+## 2026-12-07: does 3.18bpw fit 64 GB; runners
+
+All **[V]** unless marked. 96 GB split, released backing, ctx 131072, 8-bit KV, `mix`, no vision, one session. Load: idle, a 55,879-token and a 92,784-token prompt (three planted facts each, all correct), a 755-token code rewrite. Logs: `logs/k35-checks/fit64/`.
+
+| torch cap / blocks | Peak allocated | Peak reserved | Rewrite tok/s |
+|---|---|---|---|
+| none / 20 | 56.21 GiB | 80.22 (the arena) | 58.1 |
+| 60.5 GiB / 15 | 56.20 | 60.22 | 57.8 |
+| 58 GiB / 14 | 56.09 | 56.59 | 55.3 |
+
+- Outside torch the server holds about 0.9 GiB of dedicated memory; other processes held about 1.3 GiB (adapter total; the per-process counter showed 2.75 GiB for `dwm` alone). So about 57.5 GiB for the server in a 64 GiB split **[I: not run in a real one]**.
+- 4.05bpw would need about 69 GiB **[I]**.
+- Runners: `serve-flash-next-4bpw.ps1` (full) and `-3bpw.ps1` (wrapper), both through `probes/released_backing.py`; tested on 127.0.0.1: ready, 401 without the key, a reply, slot save, `-Stop`. A first version died on the first Python warning when its output was redirected (Windows PowerShell stderr with `$ErrorActionPreference = 'Stop'`); fixed. The first start from PowerShell spends the 90 s dense-GEMM tune budget (a separate tune cache from Git Bash runs). `-OpenFirewall` and a LAN client were not run.
+
+## 2026-12-07: 8-bit against 16-bit K/V cache on 4.05bpw
+
+All **[V]** unless marked. 96 GB split, ctx 131072, `mix`, no vision. Logs: `logs/k35-checks/kv/`.
+
+| | 8-bit (`--cache-bits 8`) | 16-bit (`--cache-bits 0`) |
+|---|---|---|
+| GPU allocated after load / peak with a 92,784-token prompt | 67.8 / 69.1 GiB | 69.1 / 70.3 GiB |
+| Decode prose / chat / code, pair 1 (8-bit first) | 29.7 / 33.2 / 41.4 | 27.7 / 30.4 / 39.2 |
+| Decode, pair 2 (16-bit first) | 27.3 / 31.3 / 39.1 | 27.4 / 30.2 / 38.8 |
+| Rewrite tok/s, both pairs | 59.9, 57.5 | 57.4, 55.7 |
+| Prefill ~2.7K | 927, 923 | 927, 935 |
+| Planted facts, 55.9K and 92.8K prompts | 3/3, 3/3 | 3/3, 3/3 |
+
+- Greedy replies 4 of 6 identical between the two; largest logprob difference on common prefixes 0.11, the same order as the changes of GPU kernel with unchanged weights earlier that day.
+- No quality benchmark was run **[?]**.
+- The user made 16-bit the default of the 4bpw runner. Started and read back from the server's command line: 4bpw default 16-bit, 3bpw default 8-bit, 3bpw `-CacheBits 0` 16-bit.
 
 ## Steps
 

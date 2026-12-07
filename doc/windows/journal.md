@@ -560,3 +560,7 @@ Running log, appended as the session goes. Machine: Windows 11, AMD Radeon 8060S
 - One-launch path extended to K7 (`dec_proj_ok`), bit-exact. Without drafting 3.18bpw and 4.05bpw now level in back-to-back pairs; machine drift between runs about 8 %. `mix` gap (about 8 %) mostly extra drafting rounds; prompt processing with `mix` still open **[V]**.
 - Prompt processing: K3.5 was missing from the `support_hip_wmma` width list; added. 3.18bpw and 4.05bpw prefill now level, off and `mix`; planted facts correct. The rest of the `mix` gap is drafting rounds **[V]**.
 - 4.05bpw's 4-bit drafter on 3.18bpw: about 1.4 % fewer rounds, same time per round. Not worth it; the drafter was not the main cause of the extra rounds **[V]**.
+- Daily setting chosen by the user: 96 GB split, `flash-next-4p05`, 128K, 8-bit KV, `mix`.
+- Runners `serve-flash-next-4bpw.ps1` / `-3bpw.ps1`. 3.18bpw under a 58 GiB torch cap passes long prompts (to 93K) at 56.6 GiB reserved, so it should fit a 64 GB split; 4.05bpw would not **[V measurement, I fit]**.
+- 8-bit against 16-bit K/V on 4.05bpw: 16-bit takes 1.2 GiB more (peak 70.3 GiB), level to a few percent slower, no difference seen in planted facts or greedy replies **[V]**.
+- 16-bit K/V is now the default of the 4bpw runner (user); 3bpw stays 8-bit.

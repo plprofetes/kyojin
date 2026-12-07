@@ -1,6 +1,6 @@
 # Run Qwen3.8-Flash-Next on Windows: smoke test, step up, n-gram placement, GPU dedicated memory
 
-- Status: todo
+- Status: done
 - Depends: S1-04
 - Risk: MEDIUM-HIGH: first run of the Flash-Next kernels (n-gram gather, PLE, grouped MoE decode with 640-wide experts, more JIT kernels) on Windows; the host RAM Windows shows is only 31.6 GB; the best trade between GPU-dedicated and host memory is unknown.
 
@@ -106,9 +106,12 @@ Evidence log table (quant, n-gram mode, dedicated setting, GPU/host memory, load
 
 ## Evidence
 
-(run folders, versions, numbers; fill in)
+Closed 2026-12-07 from later work; the phases above were not followed as written.
 
--
+- Flash-Next loads and generates on Windows: 4.05bpw and 3.18bpw at 128K, with GPU and host memory recorded ([S6-11](11-flash-next-318-fixed-memory.md); 4.05bpw first on 2026-11-17, [report](../../../benchmarks/qwen38-flash-next-4.05bpw-20261118.md)) **[V]**.
+- Largest pack run and the split: 4.05bpw on 96 GB dedicated, about 69 GiB of GPU memory at peak, 80 GiB reserved by the launcher **[V]**.
+- Dedicated-memory setting: without a page file every GPU allocation is charged to commit, which is what limits the larger splits (S6-11, 2026-12-04) **[V]**.
+- N-gram table in RAM was not compared: the table (36-48 GiB) exceeds the 31.6 GiB Windows has at 96 GB. 2.18bpw was not tried.
 
 **Links.** [S1-04 ceiling](../s1-risk-spikes/04-gpu-memory-ceiling.md) · [S6-05 host memory](05-windows-host-memory.md) · [S6-09 (35B-A3B and the MoE dispatch)](09-qwen3-30b-a3b-moe-decode.md) · [deferred.md](../../deferred.md) · [env_vars.md](../../../env_vars.md) (`EXL3_NGRAM_*`)
 

@@ -1,34 +1,28 @@
 # Flash-Next 3.18bpw after the memory change: speed, drafting, KV width, and a like-for-like run against 4.05bpw
 
-- Status: active
+- Status: done
 - Depends: S1-04
-- Risk: MEDIUM: serving without a page file relies on the experimental released-backing launcher; the next kernel work (K3.5) is new GPU code.
+- Risk: MEDIUM: serving without a page file relies on the experimental released-backing launcher.
 
 Sprint: [Sprint 6: ship it and scale](README.md) · ID S6-11 · priority order 11 (written 2026-12-04, next to run)
 
 **Marking:** **[V]** measured, **[I]** inferred, **[?]** unknown.
 
-## Current state (end of 2026-12-04)
+## Current state (2026-12-07)
 
-3.18bpw serves at 128K on **96 GB with no page file** through the released-backing launcher (experimental); see "serves at 128K" and "host memory growth" below for the checks and the start command. The 32 GB split under "Before the restart" was **not run**. Later the same day drafting was assessed in this mode (runs A, C, D, F, see "drafting and the gap to 4.05bpw" below): drafting works on 3.18bpw, and the speed gap to 4.05bpw is explained by the 8 unfused K3.5 layers. B and E not run. **2026-12-07:** the K3.5 layers are fused and the full model was run with them (see "K3.5 layers fused" and "full model" below).
+**Daily setting (user):** 96 GB split, `flash-next-4p05`, 128K, 16-bit KV, `mix`, no vision, through the released-backing launcher (experimental). 3.18bpw is kept; its runner uses the 8-bit cache.
 
-## Resume here (2026-12-07)
+**Start and stop:** `scripts/windows/serve-flash-next-4bpw.ps1` (or `-3bpw.ps1`), `-Stop` to end it. 96 GB dedicated, sleep and hibernation off, Steam, browsers and other large programs closed: even with a 0.25 GiB checkpoint cache the lowest free commit seen was 1.25 GiB.
 
-**Daily setting (user, 2026-12-07):** stay at 96 GB and use `flash-next-4p05`, 128K, 16-bit KV (changed from 8-bit after the comparison below; the 3bpw runner stays 8-bit), `mix`, `EXL3_RC_GB=0.25`. 3.18bpw in a real 64 GB split with released backing was not tried (the 12-04 load failure there predates the launcher); its GPU use was measured to fit, see "does 3.18bpw fit 64 GB" below. Runners: `scripts/windows/serve-flash-next-4bpw.ps1` and `-3bpw.ps1`.
+**Speed against each other:** decode without drafting and prompt processing level; with `mix` 3.18bpw needs about 7 % more drafting rounds.
 
-**Where it stands.** Decode without drafting and prompt processing are level with 4.05bpw. With `mix` 3.18bpw needs about 7 % more drafting rounds, which is the remaining difference; the 4.05bpw drafter recovers little of it ("the 4-bit drafter" below). No server was left running.
-
-**Serving:** set `$env:EXL3_RC_GB='0.25'` before the start command below. With the default of 1 GiB, free commit ran out during the second benchmark pass on 2026-12-07 (twice). Even with 0.25 the lowest free commit that day was 1.25-4.4 GiB, so close other programs.
+**Open:** see [deferred.md](../../deferred.md) (4.05bpw prefill below the 2026-11-18 figures, n-gram reads inline, the upstream PR for the width fixes, a real 64 GB split). Also not done: a long soak with drafting; vision, thinking and a LAN client with the new runners.
 
 **Single-layer timing** (no server running; the script and the log it takes its environment from are in `logs/`, not in git; run from Git Bash, this PowerShell form not run):
 
 ```powershell
 $env:PACK='C:/models/flash-next-3p18'; $env:TIME_ROWS='1,3,4,5,8'; $env:PYTHONPATH="$PWD"; $env:EXL3_ROCM_SDK="$PWD\.venv-win\Lib\site-packages\_rocm_sdk_devel"; .\.venv-win\Scripts\python.exe -X utf8 -u logs\k7-checks\layer_ab.py 0 3 20 44
 ```
-
-**Serving with drafting:** the start command under "3.18bpw serves at 128K" below, with `--draft-policy mix` in place of `off`. Before it: 96 GB dedicated, sleep and hibernation off, other sizeable programs closed (free commit about 14 GiB or more once the arena is ready, as in these runs). The server never exits by itself; stop both of its `python.exe` processes (the venv launcher and its child).
-
-**Other open points:** run B (fused off) and run E (16-bit KV); a prompt of 30K tokens or more and a soak with drafting; why 4.05bpw prefill and `mix` decode are below the 2026-11-18 figures; a second alternation of the two packs; `tests/` and a Linux build for the K3/K7 commit; the daily setting and whether to keep `flash-next-4p05` (user's decision).
 
 ## Goal
 
@@ -50,7 +44,7 @@ Figures to beat, all drafting off unless said **[V]**:
 | 4.05, 96 GB, 1.8.26 | 19.9 | 1120-1160 |
 | 4.05, 96 GB, 1.8.26, `mix` | 29-41 | 1030-1090 |
 
-## Before the restart (user)
+## Before the restart (user): planned 2026-12-04, not run
 
 Decision (user, 2026-12-04): **no page file** (wanted: no chance of SSD traffic deciding speed). The commit limit is then the RAM Windows sees, so the split has to leave enough of it.
 
@@ -354,6 +348,8 @@ All **[V]** unless marked. 96 GB split, ctx 131072, `mix`, no vision. Logs: `log
 
 ## Steps
 
+Plan written 2026-12-04 for a 32 GB split, which was not run; kept for the benchmark and comparison commands. For serving use the runners above.
+
 ### 0. Verify the machine
 
 ```powershell
@@ -428,15 +424,18 @@ Order after the evening runs: item 2 first (it accounts for the whole gap to 4.0
 
 The Evidence table is filled for A to F, one daily setting is named (pack, GPU memory, drafting, KV width), the [3.18 report](../../../benchmarks/qwen38-flash-next-3.18bpw-20261204.md) and the [journal](../../journal.md) say so, and `flash-next-4p05` is kept or dropped by the user's decision.
 
+**Closed 2026-12-07:** daily setting named and `flash-next-4p05` kept. Run B was not made and E was run on 4.05bpw instead (Evidence).
+
 ## If it fails
 
 | Symptom | Next |
 |---|---|
-| "Insufficient VRAM in split" | check the dedicated size and free commit; confirm the local runtime was preloaded |
-| Out of memory with GPU memory still free | commit ran out: go to a 16 GB carve-out |
-| Error 719 / lost GPU | the shared part is unstable: wait about a minute, check with `logs\k7-checks\gpu_health.py`, keep the log; if it repeats, the 32 GB split has failed and a page file or a smaller pack is the choice left |
-| Wrong or garbled text with the fused path | repeat with `$env:EXL3_MOE_FUSED='0'`; if that is right, the K3/K7 kernel is the suspect |
-| The extension itself misbehaves | `Copy-Item logs\pre-k7\exllamav3_ext.cp312-win_amd64.pyd .` (3.18 then runs unfused) |
+| "Insufficient VRAM in split" | check the dedicated size and free commit |
+| "DefaultCPUAllocator: not enough memory", or the server stops answering | commit ran out: close other programs, restart the server; keep `EXL3_RC_GB` at 0.25 |
+| The launcher reports "releasable backing is ... not the block" | the driver behaves differently (update?): do not force it; a page file and `serve-flash-next.ps1` is the other route |
+| Error 719 / lost GPU | wait about a minute, check with `logs\k7-checks\gpu_health.py`, keep the log |
+| Wrong or garbled text with the fused path | repeat with `$env:EXL3_MOE_FUSED='0'`; if that is right, the fused kernel for the pack's widths is the suspect |
+| The extension itself misbehaves | `Copy-Item logs\pre-k35\exllamav3_ext.cp312-win_amd64.pyd .` (3.18bpw then runs its K3.5 layers unfused) |
 | Need dynamic memory back | set the memory back to Auto and restart |
 
 ## Evidence
@@ -444,10 +443,10 @@ The Evidence table is filled for A to F, one daily setting is named (pack, GPU m
 | Run | Decode prose / chat / code | Prefill | Start-up | Notes |
 |---|---|---|---|---|
 | A | 16.5 / 16.4 / 16.0; repeat 15.7 | 827; repeat 769 | 31 s | evening table above; no prompt of 30K or more in these runs |
-| B | | | | not run |
+| B | | | | not run; the fused gain was measured with the K3.5 layers unfused as control (2026-12-07) |
 | C | 20.9 / 23.5 / 30.2; repeat 20.6 / 23.3 / 29.5 | 747; repeat 742 | 129 s, repeat 39 s | MTP layer fused |
 | D | 14.4 / 14.0 / 15.1 | 765 | 31 s | rewrite 43 tok/s |
-| E | | | | not run |
+| E | | | | run on 4.05bpw instead: see "8-bit against 16-bit" (2026-12-07) |
 | F | off 19.2 / 19.3 / 19.3; `mix` 27.0 / 30.7 / 38.7 | 852; `mix` 927 | 63 s; 128 s | one start each, not alternated twice; 16-bit KV not run |
 
 ## Links

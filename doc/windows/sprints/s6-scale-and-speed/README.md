@@ -24,12 +24,12 @@ Status is edited in each task file; this table is generated: `python scripts/win
 | 1 | S6-01 | [CI tier 2: build the Windows ROCm wheel on a hosted runner (manual)](01-ci-windows-rocm-wheel.md) | todo | S5-02 |
 | 2 | S6-02 | [Installer and release bundle: download, install, serve](02-installer-and-bundle.md) | todo | S6-01 |
 | 3 | S6-03 | [Upstream PR from a clean branch (PM files stay in the fork)](03-upstream-pr.md) | todo | S5-01, S2-03 |
-| 4 | S6-04 | [Run Qwen3.8-Flash-Next on Windows: smoke test, step up, n-gram placement, GPU dedicated memory](04-flash-next-85gib.md) | todo | S1-04 |
+| 4 | S6-04 | [Run Qwen3.8-Flash-Next on Windows: smoke test, step up, n-gram placement, GPU dedicated memory](04-flash-next-85gib.md) | done | S1-04 |
 | 5 | S6-05 | [Windows equivalents for the Linux-only memory code](05-windows-host-memory.md) | todo | S4-05 |
 | 6 | S6-06 | [CI tier 1: always-on Linux checks for the Windows port](06-ci-tier1-checks.md) | todo | S5-03 |
 | 7 | S6-07 | [CI tier 3: written local GPU release gate](07-local-release-gate.md) | todo | S5-01 |
 | 8 | S6-08 | [Single-row decode projection: adopt upstream's autotuned `exl3_gemm` path (or retune `exl3_dec`) on gfx1151](08-decode-gemv-upstream-exl3-gemm.md) | todo | S4-05 |
 | 9 | S6-09 | [Qwen3-30B-A3B decode: 9.8 tok/s here against about 73 (upstream) and 86 (llama.cpp) on the same machine](09-qwen3-30b-a3b-moe-decode.md) | todo | S4-05 |
 | 10 | S6-10 | [Plain decode and speculative decode are not bitwise equal on every prompt: find the first differing module](10-plain-vs-speculative-exactness.md) | todo | S4-05 |
-| 11 | S6-11 | [Flash-Next 3.18bpw after the memory change: speed, drafting, KV width, and a like-for-like run against 4.05bpw](11-flash-next-318-fixed-memory.md) | active | S1-04 |
+| 11 | S6-11 | [Flash-Next 3.18bpw after the memory change: speed, drafting, KV width, and a like-for-like run against 4.05bpw](11-flash-next-318-fixed-memory.md) | done | S1-04 |
 <!-- tasks:end -->

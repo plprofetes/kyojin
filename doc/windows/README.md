@@ -25,6 +25,7 @@ Tasks inside a sprint are in **priority order: hardest and most uncertain first*
 | Item | File |
 |---|---|
 | User-facing install guide (commands, prerequisites, limits) | [install.md](install.md) |
+| Serving Flash-Next on the 96 GB split without a page file (experimental launcher) | [serve-flash-next-4bpw.ps1](../../scripts/windows/serve-flash-next-4bpw.ps1), [serve-flash-next-3bpw.ps1](../../scripts/windows/serve-flash-next-3bpw.ps1); measurements in [S6-11](sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md) |
 | Background, upstream comparison, Linux-only inventory, risks, licences | [assessment.md](assessment.md) |
 | Independent review (Opus 5.5), findings and verification | [review/opus-r1.md](review/opus-r1.md), evidence [review/opus-r1-notes.md](review/opus-r1-notes.md) |
 | Things we are deliberately not doing, error catalogue process | [deferred.md](deferred.md) |
@@ -42,10 +43,10 @@ Tasks inside a sprint are in **priority order: hardest and most uncertain first*
 | S0 Sprint 0: assessment and tooling (done) | no tasks yet | 0/0 | [s0-assess-and-tooling](sprints/s0-assess-and-tooling/README.md) |
 | S1 Sprint 1: risk spikes (fail fast) | done | 5/5 | [s1-risk-spikes](sprints/s1-risk-spikes/README.md) |
 | S2 Sprint 2: the full extension builds and imports | done | 3/3 | [s2-extension-builds](sprints/s2-extension-builds/README.md) |
-| S3 Sprint 3: runtime kernels run | in progress | 4/5 | [s3-runtime-kernels](sprints/s3-runtime-kernels/README.md) |
+| S3 Sprint 3: runtime kernels run | done | 5/5 | [s3-runtime-kernels](sprints/s3-runtime-kernels/README.md) |
 | S4 Sprint 4: serve a small Qwen over HTTP | done | 5/5 | [s4-serve-qwen](sprints/s4-serve-qwen/README.md) |
 | S5 Sprint 5: harden and publish the path | in progress | 4/5 | [s5-harden](sprints/s5-harden/README.md) |
-| S6 Sprint 6: ship it (upstream PR, download-and-use) and scale | in progress | 0/11 | [s6-scale-and-speed](sprints/s6-scale-and-speed/README.md) |
+| S6 Sprint 6: ship it (upstream PR, download-and-use) and scale | in progress | 2/11 | [s6-scale-and-speed](sprints/s6-scale-and-speed/README.md) |
 
-**Next actionable task:** [S3-03 util/hip_compiler.py and JIT .hsaco kernels on Windows](sprints/s3-runtime-kernels/03-jit-hip-kernels.md) (status: active)
+**Next actionable task:** [S5-01 Clean-machine run from the docs only](sprints/s5-harden/01-clean-machine-run.md) (status: todo)
 <!-- tasks:end -->

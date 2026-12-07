@@ -564,3 +564,4 @@ Running log, appended as the session goes. Machine: Windows 11, AMD Radeon 8060S
 - Runners `serve-flash-next-4bpw.ps1` / `-3bpw.ps1`. 3.18bpw under a 58 GiB torch cap passes long prompts (to 93K) at 56.6 GiB reserved, so it should fit a 64 GB split; 4.05bpw would not **[V measurement, I fit]**.
 - 8-bit against 16-bit K/V on 4.05bpw: 16-bit takes 1.2 GiB more (peak 70.3 GiB), level to a few percent slower, no difference seen in planted facts or greedy replies **[V]**.
 - 16-bit K/V is now the default of the 4bpw runner (user); 3bpw stays 8-bit.
+- Cleanup: launcher's checkpoint-cache default 0.25 GiB; warning on `serve-flash-next.ps1`; `*.pyd` ignored; stale rows, states and task statuses fixed (S3-03, S6-04, S6-11 done). Upstream PR for the width fixes marked for later (user).

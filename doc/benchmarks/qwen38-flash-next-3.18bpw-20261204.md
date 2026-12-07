@@ -145,10 +145,12 @@ The 8 layers with K3.5 routed experts now run fused, so all 48 do. 96 GB dedicat
 
 Later the same day the block graph was made to take the K3.5 layers: 19.5 / 19.6 / 19.6 without drafting and 25.9 / 30.8 / 37.3 with `mix`; 4.05bpw that day 20.5 / 20.4 / 20.3 and 27.7 / 30.4 / 38.3 **[V]**.
 
+Two more width gaps were closed after that (K7 projections in one launch, K3.5 in the prompt path). Decode without drafting and prompt processing are then level with 4.05bpw in back-to-back runs (about 20 tok/s and 930-965 tok/s at ~2.7K, run to run differences of about 8 %); with `mix` 3.18bpw needs about 7 % more drafting rounds **[V]**.
+
 This supersedes the 3.18 speeds above. Method, replies and the commit-headroom problem: [S6-11](../windows/sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).
 
-## Parked
+## 64 GB
 
-The fixed 64 GB carve-out planned earlier in the day cannot load the pack without a page file. `mix` drafting at 128K ran on 96 GB with released backing (section above). Next steps: [S6-11, "Resume here"](../windows/sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).
+The planned fixed 64 GB split failed to load on 2026-12-04, before the released-backing launcher existed. Measured on 2026-12-07 under a cap on 96 GB, the pack's GPU use fits 64 GB (about 57.5 GiB); not run in a real 64 GB split. Runner and current state: [S6-11](../windows/sprints/s6-scale-and-speed/11-flash-next-318-fixed-memory.md).
 
 Logs (gitignored): `logs/serve-flash-next-3p18-*.log`, `logs/bench-flashnext-3p18-*.md`. The throwaway check scripts and their outputs are in `logs/k7-checks/` (not committed).

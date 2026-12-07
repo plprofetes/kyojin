@@ -125,7 +125,8 @@ def dec_proj_ok(lin) -> bool:
         # LinearEXL3.dec_supported so gfx12 uses the RDNA fdot2 GEMV instead.
         _hip_wmma_family(inner.trellis.device) == 2 and
         getattr(lin, "quant_type", None) == "exl3" and (inner.mul1 or inner.mcg) and
-        int(round(k2)) in _DEC_KB2 and k2 == int(round(k2)) and
+        # K7 as in the dense route (quant/exl3.py: _DEC_KB2_DENSE), mul1 only there too
+        (int(round(k2)) in _DEC_KB2 or (int(round(k2)) == 14 and inner.mul1 and not inner.mcg)) and k2 == int(round(k2)) and
         inner.in_features % 512 == 0 and inner.out_features % 128 == 0 and
         tuple(inner.trellis.shape[:2]) == (inner.in_features // 16, inner.out_features // 16) and
         inner.suh is not None and inner.svh is not None and inner.bias is None and

@@ -14,7 +14,7 @@ Sprint: [Sprint 6: ship it and scale](README.md) · ID S6-11 · priority order 1
 
 ## Resume here (2026-12-07)
 
-**Where it stands.** Decode without drafting and prompt processing are level with 4.05bpw. With `mix` 3.18bpw needs about 7 % more drafting rounds (its drafter accepts fewer tokens), which is the remaining difference. See "prompt processing with K3.5" below. No server was left running.
+**Where it stands.** Decode without drafting and prompt processing are level with 4.05bpw. With `mix` 3.18bpw needs about 7 % more drafting rounds, which is the remaining difference; the 4.05bpw drafter recovers little of it ("the 4-bit drafter" below). No server was left running.
 
 **Serving:** set `$env:EXL3_RC_GB='0.25'` before the start command below. With the default of 1 GiB, free commit ran out during the second benchmark pass on 2026-12-07 (twice). Even with 0.25 the lowest free commit that day was 1.25-4.4 GiB, so close other programs.
 
@@ -286,7 +286,7 @@ The same 4.05bpw server did 20.4 an hour earlier: this machine drifts by about 8
 
 Only the routed experts are narrower, and 10 of 512 are read per token; the most the pack can gain is about 1 ms in 50.
 
-**`mix`:** 3.18 25.7 / 30.0 / 37.7, rewrite 53.2; 4.05 28.6 / 32.0 / 40.0, rewrite 57.3. At 4 rows the 3.18bpw layers are not slower (estimate over 48 layers 53.1 against 54.8 ms). On 2026-12-04 the same prompts took 864 rounds against 814 (1476 of 2115 against 1526 of 2085 draft tokens accepted); the 3.18bpw drafter is 3-bit, the 4.05bpw one 4-bit **[I: cause of the acceptance gap]**.
+**`mix`:** 3.18 25.7 / 30.0 / 37.7, rewrite 53.2; 4.05 28.6 / 32.0 / 40.0, rewrite 57.3. At 4 rows the 3.18bpw layers are not slower (estimate over 48 layers 53.1 against 54.8 ms). On 2026-12-04 the same prompts took 864 rounds against 814 (1476 of 2115 against 1526 of 2085 draft tokens accepted); the 3.18bpw drafter is 3-bit, the 4.05bpw one 4-bit (taken here as the cause; disproved later the same day, see "the 4-bit drafter").
 
 **Prompt processing:** without drafting about equal in the servers (3.09-3.30 against 3.02-3.20 s for about 2.7K tokens); with `mix` 3.38-3.51 against 2.67-2.84 s. In isolation at 2048 rows the K3.5 MoE half takes 102 ms against 20-23 ms for every other layer measured (K3.5 is not in the `support_hip_grouped` width list), which the no-drafting server figures do not reflect. Not reconciled **[?]**.
 
@@ -304,6 +304,20 @@ All **[V]** unless marked. Logs: `logs/k35-checks/prefill/` (before), `logs/k35-
 - 8.2K-token prompt with three planted facts: 3 of 3 in every run. Greedy replies 4 of 6 identical to before, in both modes; the others differ in a word or a unit.
 
 **`mix` rounds, same session:** 2343 tokens in 875 rounds against 817 (1468 of 2134 against 1526 of 2092 draft tokens accepted). Prose 27.9 against 30.0 tok/s, so the time per round is the same.
+
+## 2026-12-07: the 4-bit drafter on 3.18bpw: not worth it
+
+All **[V]** unless marked. Hybrid pack: hard links to the 3.18bpw files plus `zz-mtp4.safetensors` with the 4.05bpw `mtp.*` tensors (same names; a later file overrides), 6203 tensors overridden at load. It was removed afterwards. Logs: `logs/k35-checks/draft4/`.
+
+| Workload | Rounds, own 3-bit / 4-bit drafter | Accepted | ms per round |
+|---|---|---|---|
+| Benchmark prompts, 2340 tokens | 872 / 854 | 69.0 / 70.2 % | 82.9 / 83.0 |
+| Six chat prompts, 543 tokens | 134 / 135 | 83.6 / 81.8 % | 104 / 104 |
+| Code rewrite, 1510 tokens | 200 / 200 | 95.3 / 95.3 % | 131 / 130 |
+
+- About 1.4 % fewer rounds overall, for 0.29 GiB more GPU memory and a hand-made pack.
+- 4.05bpw took 817 rounds on the benchmark prompts, so the drafter accounts for about a third of the 3.18bpw gap there; the rest follows the main model **[I: its coarser experts make its choices harder to predict]**.
+- Replies between the two drafters: 4 of 6 identical.
 
 ## Steps
 

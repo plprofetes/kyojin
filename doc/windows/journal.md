@@ -559,3 +559,4 @@ Running log, appended as the session goes. Machine: Windows 11, AMD Radeon 8060S
 - Graph fix (`_fused_moe_ok`): 3.18bpw without drafting 19.5-19.6 tok/s (was 17.6-17.9), replies identical; `mix` unchanged. 4.05bpw `mix` same day 27.7 / 30.4 / 38.3. Lowest free commit across these runs 1.7 GiB **[V]**.
 - One-launch path extended to K7 (`dec_proj_ok`), bit-exact. Without drafting 3.18bpw and 4.05bpw now level in back-to-back pairs; machine drift between runs about 8 %. `mix` gap (about 8 %) mostly extra drafting rounds; prompt processing with `mix` still open **[V]**.
 - Prompt processing: K3.5 was missing from the `support_hip_wmma` width list; added. 3.18bpw and 4.05bpw prefill now level, off and `mix`; planted facts correct. The rest of the `mix` gap is drafting rounds **[V]**.
+- 4.05bpw's 4-bit drafter on 3.18bpw: about 1.4 % fewer rounds, same time per round. Not worth it; the drafter was not the main cause of the extra rounds **[V]**.
